@@ -1,0 +1,144 @@
+name: Build Bob for Android
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      bob_ref:
+        description: "Upstream bndrwe/bob branch, tag, or commit SHA"
+        default: "7534cf796d80b7f8e25a39d527825c07d521bb35"
+
+permissions:
+  contents: read
+
+env:
+  RUST_TOOLCHAIN: "1.97.0"
+  ANDROID_API: "29"
+  ANDROID_PLATFORM: "android-36"
+  ANDROID_BUILD_TOOLS: "36.0.0"
+  ANDROID_NDK_VERSION: "28.2.13676358"
+
+jobs:
+  build-android:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Checkout bob-android
+        uses: actions/checkout@v4
+        with:
+          path: bob-android
+
+      - name: Checkout upstream bndrwe/bob
+        uses: actions/checkout@v4
+        with:
+          repository: Bndrwe/bob
+          ref: ${{ inputs.bob_ref || '7534cf796d80b7f8e25a39d527825c07d521bb35' }}
+          path: third_party/bob
+
+      - name: Set up Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Rust ${{ env.RUST_TOOLCHAIN }} with Android targets
+        run: |
+          rustup toolchain install "$RUST_TOOLCHAIN" \
+            --profile minimal \
+            --component rust-src \
+            --target aarch64-linux-android \
+            --target x86_64-linux-android
+          rustup default "$RUST_TOOLCHAIN"
+
+      - name: Cache Cargo registry & Android target artifacts
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+            bob-android/.cargo-target
+          key: android-rust-${{ env.RUST_TOOLCHAIN }}-api${{ env.ANDROID_API }}-${{ hashFiles('bob-android/scripts/build_android.py', 'bob-android/server/**') }}
+          restore-keys: |
+            android-rust-${{ env.RUST_TOOLCHAIN }}-api${{ env.ANDROID_API }}-
+
+      - name: Ensure Android SDK components & NDK ${{ env.ANDROID_NDK_VERSION }}
+        run: |
+          SDK="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-$HOME/android}}"
+          echo "ANDROID_HOME=$SDK" >> "$GITHUB_ENV"
+          SDKMANAGER="$(command -v sdkmanager || echo "$SDK/cmdline-tools/latest/bin/sdkmanager")"
+          NDK_DIR="$SDK/ndk/$ANDROID_NDK_VERSION"
+          if [ ! -d "$NDK_DIR" ]; then
+            yes | "$SDKMANAGER" --sdk_root="$SDK" \
+              "build-tools;$ANDROID_BUILD_TOOLS" \
+              "platforms;$ANDROID_PLATFORM" \
+              "ndk;$ANDROID_NDK_VERSION" >/dev/null
+          fi
+          echo "ANDROID_NDK_HOME=$NDK_DIR" >> "$GITHUB_ENV"
+
+      - name: Build native Bob CLI binaries (Termux / adb)
+        working-directory: bob-android
+        run: |
+          python3 scripts/build_android.py \
+            --bob-dir ../third_party/bob \
+            --mode cli \
+            --abi arm64-v8a x86_64 \
+            --api "$ANDROID_API"
+
+      - name: Build native Bob server binaries (WebView + MCP)
+        working-directory: bob-android
+        run: |
+          python3 scripts/build_android.py \
+            --bob-dir ../third_party/bob \
+            --mode server \
+            --abi arm64-v8a x86_64 \
+            --api "$ANDROID_API"
+
+      - name: Package signed 16 KiB-aligned APK
+        working-directory: bob-android
+        env:
+          KEYSTORE_PASS: ${{ secrets.ANDROID_KEYSTORE_PASS }}
+        run: |
+          KS_ARGS=()
+          if [ -n "${{ secrets.ANDROID_KEYSTORE_B64 }}" ]; then
+            echo "${{ secrets.ANDROID_KEYSTORE_B64 }}" | base64 -d > /tmp/release.keystore
+            KS_ARGS=(--keystore /tmp/release.keystore --key-alias "${{ vars.ANDROID_KEY_ALIAS || 'release' }}" --keystore-pass "$KEYSTORE_PASS")
+          fi
+          python3 scripts/build_apk.py \
+            --bin arm64-v8a=dist/bob-server-arm64 \
+            --bin x86_64=dist/bob-server-x86_64 \
+            --out dist/bob-android.apk \
+            "${KS_ARGS[@]}"
+
+      - name: Verify ELF headers, 16 KiB page alignment, and APK integrity
+        working-directory: bob-android
+        run: |
+          READELF="$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-readelf"
+          for f in dist/bob-android-arm64 dist/bob-android-x86_64 dist/bob-server-arm64 dist/bob-server-x86_64; do
+            echo "=== Checking $f ==="
+            "$READELF" -h "$f" | grep -E "Class:|Type:|Machine:"
+            "$READELF" -l "$f" | grep -E "INTERP|LOAD"
+            "$READELF" -d "$f" | grep NEEDED
+            # Ensure all LOAD segments are 16 KiB (0x4000) aligned
+            "$READELF" -l "$f" | awk '/LOAD/{if ($NF != "0x4000") {print "Not 16KiB aligned: " $0; exit 1}}'
+          done
+          python3 -m unittest discover -s tests -v
+
+      - name: Generate SHA256SUMS.txt
+        working-directory: bob-android/dist
+        run: |
+          sha256sum bob-android-arm64 bob-android-x86_64 bob-android.apk > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+
+      - name: Upload build artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: bob-android
+          path: |
+            bob-android/dist/bob-android-arm64
+            bob-android/dist/bob-android-x86_64
+            bob-android/dist/bob-android.apk
+            bob-android/dist/SHA256SUMS.txt
+          overwrite: true

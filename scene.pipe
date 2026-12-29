@@ -1,0 +1,72 @@
+# Sci-Fi Reactor Core — Full Colored Bob-Pipe Project
+# Multi-material scene: gunmetal steel, copper sleeve, cyan core,
+# amber sensor dome, and terracotta ceramic base.
+
+# 1. Main armored chassis (gunmetal steel)
+body = box(2.8, 2.8, 0.68)
+  | bevel(vertical, 0.22, segs=6)
+  | cut(box(0.28, 1.6, 4.0), at=[(1.38, 0, 0), (-1.38, 0, 0)])
+  | cut(cyl(0.24, 4.0, segs=32), at=[(1.14, 1.14, 0), (-1.14, 1.14, 0), (1.14, -1.14, 0), (-1.14, -1.14, 0)])
+  | cut(cyl(0.76, 4.0, segs=64))
+
+# 2. Top and bottom containment collars (steel)
+collar = cyl(0.92, 0.14, segs=64)
+  | cut(cyl(0.78, 4.0, segs=64))
+  | bevel(sharp, 0.03, segs=4)
+
+# 3. Four corner thruster tubes (steel)
+thruster = cyl(0.26, 1.15, segs=32)
+  | bevel(sharp, 0.025, segs=4)
+  | cut(cyl(0.14, 4.0, segs=32))
+
+# 4. Thruster end caps (steel)
+cap = cyl(0.33, 0.11, segs=32)
+  | bevel(sharp, 0.02, segs=3)
+
+# 5. Cooling fins (steel)
+fin = box(0.09, 0.44, 0.16)
+  | bevel(vertical, 0.015, segs=3)
+
+# 6. Sensor mast (steel)
+mast = cyl(0.10, 0.75, segs=32)
+  | bevel(sharp, 0.015, segs=3)
+
+# --- Fuse all STEEL parts into one watertight manifold ---
+metal_scene = body
+  | add(collar, at=[(0, 0, 0.34), (0, 0, -0.34)])
+  | add(thruster, at=[(1.14, 1.14, 0), (-1.14, 1.14, 0), (1.14, -1.14, 0), (-1.14, -1.14, 0)])
+  | add(cap, at=[(1.14, 1.14, 0.54), (-1.14, 1.14, 0.54), (1.14, -1.14, 0.54), (-1.14, -1.14, 0.54)])
+  | add(cap, at=[(1.14, 1.14, -0.54), (-1.14, 1.14, -0.54), (1.14, -1.14, -0.54), (-1.14, -1.14, -0.54)])
+  | add(fin, at=[(0.2, 0.92, 0.34), (0.6, 0.92, 0.34), (-0.2, 0.92, 0.34), (-0.6, 0.92, 0.34)])
+  | add(fin, at=[(0.2, -0.92, 0.34), (0.6, -0.92, 0.34), (-0.2, -0.92, 0.34), (-0.6, -0.92, 0.34)])
+  | add(mast, at=(0.88, -0.88, 0.62))
+  | mat("gunmetal", color=(0.52, 0.56, 0.64), metallic=0.92, roughness=0.26)
+
+# --- Copper containment sleeve (single contiguous ring, embeds into bore wall) ---
+copper = cyl(0.82, 0.52, segs=64)
+  | cut(cyl(0.60, 4.0, segs=64))
+  | bevel(sharp, 0.02, segs=3)
+  | mat("copper", color=(0.95, 0.58, 0.35), metallic=1.0, roughness=0.24)
+
+# --- Cyan reactor core (fits inside copper sleeve with 0.04 clearance) ---
+core = sphere(0.56)
+  | mat("plasma", color=(0.15, 0.80, 1.0), metallic=0.0, roughness=0.08)
+
+# --- Amber sensor dome on mast ---
+dome = sphere(0.17)
+  | mat("amber", color=(1.0, 0.70, 0.15), metallic=0.1, roughness=0.12)
+  | move(0.88, -0.88, 1.06)
+
+# --- Terracotta ceramic pedestal base ---
+base = cyl(1.65, 0.14, segs=64)
+  | bevel(sharp, 0.03, segs=4)
+  | mat("terracotta", color=(0.85, 0.28, 0.12), metallic=0.05, roughness=0.38)
+  | move(0, 0, -0.41)
+
+# 3-point studio lighting
+light("area", at=(-3.5, -4.5, 5.5), look=(0, 0, 0), power=1100, size=3.5)
+light("area", at=(4.5, 3.0, 3.5), look=(0, 0, 0), power=450, size=2.5)
+light("area", at=(0, 3.5, 5.0), look=(0, 0, 0), power=350, size=2.0)
+
+camera((4.8, -5.6, 3.8), (0, 0, 0.05), fov=34)
+render(size=(720, 520), spp=24)

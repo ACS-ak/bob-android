@@ -1,0 +1,227 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>Bob 3D</title>
+<style>
+  :root { color-scheme: light dark; }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; }
+  body {
+    display: flex; flex-direction: column;
+    font: 14px/1.45 system-ui, sans-serif;
+    background: #f6f7f9; color: #18181c;
+  }
+  @media (prefers-color-scheme: dark) {
+    body { background: #121216; color: #e6e6e8; }
+  }
+  header {
+    display: flex; align-items: center; gap: 8px;
+    padding: 8px 12px; border-bottom: 1px solid #8883;
+  }
+  header b { font-size: 15px; margin-right: auto; white-space: nowrap; }
+  #dot { width: 10px; height: 10px; border-radius: 50%; background: #888; flex: none; }
+  #dot.ok { background: #16a34a; } #dot.building { background: #d97706; } #dot.error { background: #dc2626; }
+  #status { color: #777; font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 42vw; }
+  .tabs { display: flex; gap: 4px; }
+  .tab {
+    font: inherit; font-size: 13px; padding: 6px 11px; border-radius: 8px;
+    border: 1px solid #8884; background: transparent; color: inherit; cursor: pointer;
+  }
+  .tab.active { background: #0f766e; border-color: #0f766e; color: #fff; font-weight: 600; }
+  #err {
+    display: none; white-space: pre-wrap; font: 12px/1.5 ui-monospace, monospace;
+    background: #fee2e2; color: #7f1d1d; padding: 8px 12px; max-height: 140px; overflow: auto;
+    border-bottom: 1px solid #fca5a5;
+  }
+  @media (prefers-color-scheme: dark) { #err { background: #450a0a; color: #fecaca; border-color: #7f1d1d; } }
+  .pane { flex: 1; display: none; flex-direction: column; min-height: 0; }
+  .pane.active { display: flex; }
+  #editor {
+    flex: 1; width: 100%; resize: none; border: 0; outline: 0; padding: 10px 12px;
+    font: 13px/1.55 ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+    background: transparent; color: inherit; tab-size: 2;
+  }
+  #msg {
+    font: 12px/1.45 ui-monospace, monospace; color: #666; padding: 6px 12px;
+    white-space: pre-wrap; max-height: 92px; overflow: auto; border-top: 1px solid #8882;
+  }
+  .bar { display: flex; gap: 8px; padding: 8px 12px; border-top: 1px solid #8883; align-items: center; }
+  .bar button {
+    font: inherit; padding: 8px 14px; border-radius: 8px; border: 1px solid #8884;
+    background: #fff; color: inherit; cursor: pointer;
+  }
+  @media (prefers-color-scheme: dark) { .bar button { background: #1e1e24; border-color: #3a3a44; } }
+  .bar button.primary { background: #0f766e; border-color: #0f766e; color: #fff; font-weight: 600; }
+  .bar button:disabled { opacity: 0.5; cursor: default; }
+  .bar label { display: flex; align-items: center; gap: 5px; font-size: 13px; color: #777; margin-left: auto; }
+  #view { flex: 1; width: 100%; height: 100%; border: 0; }
+  #mcppane { padding: 16px; overflow: auto; gap: 14px; }
+  .card {
+    padding: 14px; border-radius: 12px; border: 1px solid #8883;
+    background: #fff8; display: flex; flex-direction: column; gap: 8px;
+  }
+  @media (prefers-color-scheme: dark) { .card { background: #1b1b22; } }
+  .card h3 { margin: 0; font-size: 14px; }
+  .card p { margin: 0; font-size: 13px; color: #666; }
+  @media (prefers-color-scheme: dark) { .card p { color: #aaa; } }
+  pre {
+    margin: 0; padding: 10px; border-radius: 8px; overflow-x: auto;
+    background: #0001; font: 12px/1.5 ui-monospace, monospace;
+  }
+  @media (prefers-color-scheme: dark) { pre { background: #0004; } }
+  .row { display: flex; gap: 8px; flex-wrap: wrap; }
+  .btn {
+    font: inherit; font-size: 13px; padding: 7px 12px; border-radius: 8px;
+    border: 1px solid #8884; background: #0f766e; color: #fff; cursor: pointer;
+  }
+  .btn.sec { background: transparent; color: inherit; }
+  #toast { font-size: 12px; color: #16a34a; min-height: 18px; }
+</style>
+</head>
+<body>
+<header>
+  <span id="dot"></span>
+  <b>Bob 3D</b>
+  <span id="status">starting</span>
+  <div class="tabs">
+    <button class="tab active" data-tab="editorwrap">Edit</button>
+    <button class="tab" data-tab="viewwrap">3D View</button>
+    <button class="tab" data-tab="mcppane">MCP</button>
+  </div>
+</header>
+<div id="err"></div>
+
+<div id="editorwrap" class="pane active">
+  <textarea id="editor" spellcheck="false" autocapitalize="off" autocomplete="off" autocorrect="off"></textarea>
+  <div id="msg">Ready.</div>
+  <div class="bar">
+    <button id="run" class="primary">Run &amp; Check</button>
+    <button id="render">Path Trace</button>
+    <label><input type="checkbox" id="fine"> fine</label>
+  </div>
+</div>
+
+<div id="viewwrap" class="pane">
+  <iframe id="view" title="Bob 3D View"></iframe>
+</div>
+
+<div id="mcppane" class="pane">
+  <div class="card">
+    <h3>On-Device MCP Server (Streamable HTTP)</h3>
+    <p>Point an Android MCP client (like <b>chatmcp</b>) at this local endpoint while Bob 3D is running:</p>
+    <pre id="mcpurl"></pre>
+    <div class="row">
+      <button class="btn" id="copyurl">Copy MCP URL</button>
+      <button class="btn sec" id="copycfg">Copy MCP JSON</button>
+    </div>
+    <div id="toast"></div>
+  </div>
+  <div class="card">
+    <h3>Exposed Tools</h3>
+    <p><code>spec</code> (language reference), <code>eval</code> (build + checks + GLB/STL/OBJ/3MF + batches), <code>render</code> (PNG/GIF/Y4M path tracing), <code>inspect</code> (mesh diagnostics).</p>
+  </div>
+  <div class="card">
+    <h3>Termux / stdio MCP</h3>
+    <p>For stdio clients in Termux, pair <code>bob-android-arm64</code> with upstream <code>bob-mcp.py</code>.</p>
+  </div>
+</div>
+
+<script>
+const KEY = new URLSearchParams(location.search).get('k') || '';
+const url = p => KEY ? p + (p.includes('?') ? '&' : '?') + 'k=' + encodeURIComponent(KEY) : p;
+const $ = id => document.getElementById(id);
+let viewLoaded = false;
+
+const mcpEndpoint = location.origin + url('/mcp');
+$('mcpurl').textContent = mcpEndpoint;
+
+function showTab(id) {
+  document.querySelectorAll('.tab').forEach(b => b.classList.toggle('active', b.dataset.tab === id));
+  document.querySelectorAll('.pane').forEach(p => p.classList.toggle('active', p.id === id));
+  if (id === 'viewwrap' && !viewLoaded) {
+    viewLoaded = true;
+    $('view').src = url('/view');
+  }
+}
+document.querySelectorAll('.tab').forEach(b => b.onclick = () => showTab(b.dataset.tab));
+
+$('copyurl').onclick = async () => {
+  try { await navigator.clipboard.writeText(mcpEndpoint); $('toast').textContent = 'Copied MCP URL.'; }
+  catch { $('toast').textContent = 'Select and copy the URL above.'; }
+};
+$('copycfg').onclick = async () => {
+  const cfg = JSON.stringify({ mcpServers: { bob: { type: 'http', url: mcpEndpoint } } }, null, 2);
+  try { await navigator.clipboard.writeText(cfg); $('toast').textContent = 'Copied MCP config JSON.'; }
+  catch { $('toast').textContent = cfg; }
+};
+
+$('run').onclick = async () => {
+  $('run').disabled = true;
+  $('msg').textContent = 'Building…';
+  try {
+    const r = await fetch(url('/script'), {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ script: $('editor').value })
+    });
+    if (!r.ok) $('msg').textContent = (await r.text()).trim();
+  } catch (e) { $('msg').textContent = String(e); }
+  $('run').disabled = false;
+};
+
+$('render').onclick = async () => {
+  $('render').disabled = true;
+  try {
+    const r = await fetch(url('/render'), {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ fine: $('fine').checked })
+    });
+    if (!r.ok) $('msg').textContent = (await r.text()).trim();
+    else showTab('viewwrap');
+  } catch (e) { $('msg').textContent = String(e); }
+  $('render').disabled = false;
+};
+
+fetch(url('/script')).then(r => r.ok ? r.text() : '').then(t => {
+  if (t && !$('editor').value) $('editor').value = t;
+}).catch(() => {});
+
+const es = new EventSource(url('/events'));
+es.onmessage = m => {
+  let s; try { s = JSON.parse(m.data); } catch { return; }
+  const dot = $('dot'), status = $('status');
+  dot.className = s.status || '';
+  if (s.status === 'building') {
+    status.textContent = 'building…';
+  } else if (s.status === 'error') {
+    status.textContent = 'error';
+    const e = s.error || {};
+    $('err').style.display = 'block';
+    $('err').textContent = (e.message || '') + (e.source ? '\n' + e.source : '');
+    $('msg').textContent = e.message || 'Error';
+  } else {
+    $('err').style.display = 'none';
+    const parts = s.parts || {};
+    const names = Object.keys(parts);
+    status.textContent = 'ok · ' + names.length + ' part' + (names.length === 1 ? '' : 's') +
+      (s.ms ? ' · ' + s.ms + ' ms' : '');
+    const lines = names.map(k => {
+      const p = parts[k];
+      return '- ' + k + ': F=' + (p.faces ?? '?') + ' WT=' + (p.watertight === false ? 'NO' : 'ok');
+    });
+    if (s.warnings && s.warnings.length) {
+      lines.unshift(...s.warnings.map(w => 'warning: ' + w));
+    }
+    if (s.render && s.render.status === 'busy') lines.push('rendering…');
+    else if (s.render && s.render.status === 'ok') lines.push('rendered: ' + s.render.what + ' (' + s.render.ms + ' ms)');
+    else if (s.render && s.render.status === 'error') lines.push('render error: ' + s.render.error);
+    $('msg').textContent = lines.join('\n') || 'OK';
+  }
+};
+es.onerror = () => { $('dot').className = ''; $('status').textContent = 'reconnecting…'; };
+</script>
+</body>
+</html>

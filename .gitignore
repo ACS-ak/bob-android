@@ -1,0 +1,38 @@
+# Local Android / Gradle configuration
+local.properties
+.gradle/
+.idea/
+build/
+.android/
+
+# Signing material and secrets (never commit these)
+*.jks
+*.keystore
+*.p12
+*.pfx
+*.pem
+*.key
+.env
+.env.*
+secrets/
+
+# Temp / intermediate directories
+tmp/
+temp/
+intermediates/
+
+# Build caches and generated artifacts
+.cargo-target/
+dist/
+third_party/
+__pycache__/
+*.pyc
+*.pyo
+*.tmp
+*.log
+*.idsig
+*.class
+*.dex
+*.unaligned.apk
+*.aligned.apk
+*.apk.idsig

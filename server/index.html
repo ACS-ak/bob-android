@@ -12,52 +12,104 @@
     display: flex; flex-direction: column;
     font: 14px/1.45 system-ui, sans-serif;
     background: #f6f7f9; color: #18181c;
+    -webkit-user-select: none; user-select: none;
   }
+  [hidden] { display: none !important; }
+  #editor, #msg, pre, input, textarea { -webkit-user-select: text; user-select: text; }
   @media (prefers-color-scheme: dark) {
     body { background: #121216; color: #e6e6e8; }
   }
   header {
     display: flex; align-items: center; gap: 8px;
-    padding: 8px 12px; border-bottom: 1px solid #8883;
+    padding: 7px 10px; border-bottom: 1px solid #8883;
   }
-  header b { font-size: 15px; margin-right: auto; white-space: nowrap; }
-  #dot { width: 10px; height: 10px; border-radius: 50%; background: #888; flex: none; }
-  #dot.ok { background: #16a34a; } #dot.building { background: #d97706; } #dot.error { background: #dc2626; }
-  #status { color: #777; font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 42vw; }
-  .tabs { display: flex; gap: 4px; }
+  .tabs { display: flex; gap: 5px; flex: none; }
   .tab {
-    font: inherit; font-size: 13px; padding: 6px 11px; border-radius: 8px;
+    font: inherit; font-size: 13px; padding: 7px 11px; min-width: 58px; text-align: center; border-radius: 9px;
     border: 1px solid #8884; background: transparent; color: inherit; cursor: pointer;
   }
   .tab.active { background: #0f766e; border-color: #0f766e; color: #fff; font-weight: 600; }
+  .tab.icon { display: inline-flex; align-items: center; justify-content: center; width: 38px; min-width: 38px; padding: 0; }
+  .tab.icon svg { width: 19px; height: 19px; display: block; fill: currentColor; }
+  #statuswrap { flex: 1; min-width: 0; display: flex; align-items: center; justify-content: flex-end; gap: 6px; overflow: hidden; }
+  #dot { width: 9px; height: 9px; border-radius: 50%; background: #888; flex: none; }
+  #dot.ok { background: #16a34a; } #dot.building { background: #d97706; } #dot.error { background: #dc2626; }
+  #status { color: #777; font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; font-variant-numeric: tabular-nums; }
+  @media (prefers-color-scheme: dark) { #status { color: #a2a2ab; } }
+  #tgl-help {
+    position: fixed; left: 50%; bottom: 70px; transform: translateX(-50%); z-index: 80;
+    background: #18181cf2; color: #fff; font-size: 12.5px; line-height: 1.4; padding: 9px 13px;
+    border-radius: 10px; max-width: min(88vw, 340px); box-shadow: 0 6px 24px #0006; pointer-events: none;
+  }
+  #tgl-help b { font-weight: 650; }
+  #tgl-help[hidden] { display: none; }
   #err {
-    display: none; white-space: pre-wrap; font: 12px/1.5 ui-monospace, monospace;
+    display: none; white-space: pre-wrap; font: 12px/1.5 ui-monospace, monospace; cursor: pointer;
     background: #fee2e2; color: #7f1d1d; padding: 8px 12px; max-height: 140px; overflow: auto;
     border-bottom: 1px solid #fca5a5;
   }
   @media (prefers-color-scheme: dark) { #err { background: #450a0a; color: #fecaca; border-color: #7f1d1d; } }
   .pane { flex: 1; display: none; flex-direction: column; min-height: 0; }
   .pane.active { display: flex; }
+
+  /* Editor with a line-number gutter */
+  #edsplit { flex: 1; display: flex; min-height: 0; background: transparent; }
+  #gutter {
+    flex: none; overflow: hidden; width: 44px; padding: 10px 6px 10px 0;
+    font: 13px/20px ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+    text-align: right; color: #99a; background: #00000008; border-right: 1px solid #8882;
+    -webkit-user-select: none; user-select: none;
+  }
+  @media (prefers-color-scheme: dark) { #gutter { background: #ffffff07; color: #667; } }
   #editor {
     flex: 1; width: 100%; resize: none; border: 0; outline: 0; padding: 10px 12px;
-    font: 13px/1.55 ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+    font: 13px/20px ui-monospace, "SF Mono", Menlo, Consolas, monospace;
     background: transparent; color: inherit; tab-size: 2;
   }
-  #msg {
-    font: 12px/1.45 ui-monospace, monospace; color: #666; padding: 6px 12px;
-    white-space: pre-wrap; max-height: 92px; overflow: auto; border-top: 1px solid #8882;
+  #caret { font-size: 11px; color: #777; padding: 2px 12px; border-top: 1px solid #8882; white-space: nowrap; display: flex; align-items: center; gap: 8px; }
+  #caret b { color: inherit; font-weight: 600; }
+  #caret #copyout {
+    margin-left: auto; font: inherit; font-size: 11px; color: #777; background: none; border: 1px solid #8884;
+    border-radius: 6px; padding: 2px 8px; cursor: pointer;
   }
+  @media (prefers-color-scheme: dark) { #caret #copyout { color: #a2a2ab; border-color: #3a3a44; } }
+  #msg {
+    font: 12px/1.5 ui-monospace, monospace; color: #666; padding: 6px 12px;
+    white-space: pre-wrap; overflow: auto; border-top: 1px solid #8882;
+    resize: vertical; min-height: 34px; max-height: 45vh;
+  }
+  @media (prefers-color-scheme: dark) { #msg { color: #a2a2ab; } }
   .bar { display: flex; gap: 8px; padding: 8px 12px; border-top: 1px solid #8883; align-items: center; }
   .bar button {
-    font: inherit; padding: 8px 14px; border-radius: 8px; border: 1px solid #8884;
-    background: #fff; color: inherit; cursor: pointer;
+    font: inherit; font-size: 13px; padding: 9px 0; flex: 1; max-width: 130px; border-radius: 9px;
+    border: 1px solid #8884; background: #fff; color: inherit; cursor: pointer;
   }
   @media (prefers-color-scheme: dark) { .bar button { background: #1e1e24; border-color: #3a3a44; } }
   .bar button.primary { background: #0f766e; border-color: #0f766e; color: #fff; font-weight: 600; }
   .bar button:disabled { opacity: 0.5; cursor: default; }
-  .bar label { display: flex; align-items: center; gap: 5px; font-size: 13px; color: #777; margin-left: auto; }
+  .bar .toggles { display: flex; gap: 12px; margin-left: auto; }
+  .tgl { display: flex; align-items: center; gap: 6px; font-size: 12px; color: #777; cursor: pointer; }
+  @media (prefers-color-scheme: dark) { .tgl { color: #a2a2ab; } }
+  .tgl input { display: none; }
+  .tgl .knob {
+    width: 30px; height: 17px; border-radius: 9px; background: #8885; position: relative; flex: none;
+    transition: background .15s;
+  }
+  .tgl .knob::after {
+    content: ""; position: absolute; top: 2px; left: 2px; width: 13px; height: 13px; border-radius: 50%;
+    background: #fff; transition: left .15s;
+  }
+  .tgl input:checked + .knob { background: #0f766e; }
+  .tgl input:checked + .knob::after { left: 15px; }
   #view { flex: 1; width: 100%; height: 100%; border: 0; }
-  #mcppane { padding: 16px; overflow: auto; gap: 14px; }
+
+  /* Settings pane: MCP server, viewer default, saved files, Agent Tools, Advanced docs */
+  #settingswrap { overflow: auto; }
+  #settingswrap .fields-sheet { grid-template-columns: 1fr; margin: 0; }
+  #settingswrap .card h3 { margin-bottom: 2px; }
+  .settings-scroll { padding: 14px; display: flex; flex-direction: column; gap: 12px; max-width: 640px; margin: 0 auto; width: 100%; }
+  details .inner, details .inner * { -webkit-user-select: text; user-select: text; }
+  #mcpurl, #mcpurl * { -webkit-user-select: text; user-select: text; }
   .card {
     padding: 14px; border-radius: 12px; border: 1px solid #8883;
     background: #fff8; display: flex; flex-direction: column; gap: 8px;
@@ -68,63 +120,288 @@
   @media (prefers-color-scheme: dark) { .card p { color: #aaa; } }
   pre {
     margin: 0; padding: 10px; border-radius: 8px; overflow-x: auto;
-    background: #0001; font: 12px/1.5 ui-monospace, monospace;
+    background: #0001; font: 12px/1.5 ui-monospace, monospace; white-space: pre-wrap; overflow-wrap: anywhere;
   }
   @media (prefers-color-scheme: dark) { pre { background: #0004; } }
-  .row { display: flex; gap: 8px; flex-wrap: wrap; }
+  .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
   .btn {
     font: inherit; font-size: 13px; padding: 7px 12px; border-radius: 8px;
     border: 1px solid #8884; background: #0f766e; color: #fff; cursor: pointer;
   }
   .btn.sec { background: transparent; color: inherit; }
-  #toast { font-size: 12px; color: #16a34a; min-height: 18px; }
+  .pill { font-size: 12px; padding: 3px 10px; border-radius: 99px; font-weight: 600; }
+  .pill.run { background: #16a34a22; color: #16a34a; }
+  .pill.stop { background: #8883; color: #777; }
+  .switchrow { display: flex; align-items: center; gap: 10px; font-size: 14px; }
+  .switchrow .tgl { margin-left: auto; }
+  .fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin: 4px 0; }
+  .fields label { display: flex; flex-direction: column; gap: 3px; font-size: 12px; color: #666; }
+  @media (prefers-color-scheme: dark) { .fields label { color: #aaa; } }
+  .fields input, .fields select {
+    font: inherit; font-size: 14px; padding: 8px 10px; width: 100%;
+    border-radius: 8px; border: 1px solid #8884; background: #fff; color: inherit;
+  }
+  @media (prefers-color-scheme: dark) { .fields input, .fields select { background: #111116; border-color: #3a3a44; } }
+  details { border: 1px solid #8883; border-radius: 12px; background: #fff8; padding: 0 14px; }
+  @media (prefers-color-scheme: dark) { details { background: #1b1b22; } }
+  details summary { cursor: pointer; padding: 12px 0; font-weight: 600; font-size: 14px; }
+  details[open] summary { border-bottom: 1px solid #8882; }
+  details .inner { padding: 12px 0 14px; display: flex; flex-direction: column; gap: 8px; font-size: 13px; color: #666; }
+  @media (prefers-color-scheme: dark) { details .inner { color: #aaa; } }
+  details .inner code { font: 12px ui-monospace, monospace; background: #0002; padding: 1px 5px; border-radius: 4px; }
+  #files-list { display: flex; flex-direction: column; gap: 6px; font-size: 13px; }
+  #files-list .frow { display: flex; align-items: center; gap: 8px; }
+  #files-list .frow span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #files-list .frow small { color: #777; }
+  #files-list .del { color: #dc2626; background: none; border: 0; font: inherit; cursor: pointer; padding: 2px 6px; }
+
+  /* Export sheet */
+  .sheet-backdrop {
+    position: fixed; inset: 0; z-index: 50; background: #0008;
+    display: none; align-items: flex-end; justify-content: center;
+  }
+  .sheet-backdrop.open { display: flex; }
+  .sheet {
+    width: 100%; max-width: 560px; max-height: 90%; overflow-y: auto;
+    background: #f6f7f9; color: inherit; border-radius: 18px 18px 0 0;
+    padding: 14px 14px 20px; box-shadow: 0 -8px 30px #0006;
+  }
+  @media (prefers-color-scheme: dark) { .sheet { background: #18181e; } }
+  .sheet-head { display: flex; align-items: center; margin-bottom: 2px; gap: 8px; }
+  .sheet-head h2 { margin: 0; font-size: 17px; flex: 1; }
+  .xclose {
+    font: inherit; font-size: 22px; line-height: 1; background: transparent;
+    border: 0; color: inherit; padding: 2px 8px; cursor: pointer;
+  }
+  .sheet section { margin-top: 12px; }
+  .sheet h3 {
+    margin: 0 0 6px; font-size: 12px; text-transform: uppercase;
+    letter-spacing: .05em; color: #777;
+  }
+  .hint { margin: 6px 0 0; font-size: 12px; color: #777; }
+  @media (prefers-color-scheme: dark) { .hint, .sheet h3 { color: #9a9aa5; } }
+  .xgrid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  .xbtn {
+    display: flex; flex-direction: column; align-items: flex-start; gap: 2px;
+    padding: 10px 12px; border-radius: 10px; border: 1px solid #8884;
+    background: #fff; color: inherit; font: inherit; cursor: pointer; text-align: left;
+  }
+  @media (prefers-color-scheme: dark) { .xbtn { background: #22222a; border-color: #3a3a44; } }
+  .xbtn b { font-size: 14px; }
+  .xbtn small { font-size: 11px; color: #777; }
+  @media (prefers-color-scheme: dark) { .xbtn small { color: #9a9aa5; } }
+  .xbtn:disabled { opacity: .45; cursor: default; }
+  .fields-sheet { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin: 8px 0; }
+  .fields-sheet label { display: flex; flex-direction: column; gap: 3px; font-size: 12px; color: #666; }
+  @media (prefers-color-scheme: dark) { .fields-sheet label { color: #aaa; } }
+  .fields-sheet input, .fields-sheet select {
+    font: inherit; font-size: 14px; padding: 8px 10px; width: 100%;
+    border-radius: 8px; border: 1px solid #8884; background: #fff; color: inherit;
+  }
+  @media (prefers-color-scheme: dark) { .fields-sheet input, .fields-sheet select { background: #111116; border-color: #3a3a44; } }
+  .chk { display: flex; align-items: center; gap: 6px; font-size: 13px; margin: 2px 0 10px; }
+  .tip-row {
+    margin-top: 10px; font-size: 12.5px; color: #0f766e; cursor: pointer;
+    padding: 6px 0; border-top: 1px solid #8882;
+  }
+  .tip-row::after { content: " ▾"; }
+  .tip-row.open::after { content: " ▴"; }
+  #tip-body { display: none; }
+  #tip-body.open { display: block; }
+  #exp-prog { height: 6px; border-radius: 3px; background: #8883; margin-top: 12px; overflow: hidden; }
+  #exp-prog[hidden] { display: none; }
+  #exp-prog i { display: block; height: 100%; background: #0f766e; width: 0; transition: width .25s; }
+  #exp-status { min-height: 20px; margin-top: 8px; font-size: 13px; white-space: pre-wrap; color: #666; }
+  #exp-status.ok { color: #16a34a; }
+  #exp-status.error { color: #dc2626; }
+  #exp-status.busy { color: #d97706; }
+
+  /* File collision dialog */
+  .modal-backdrop {
+    position: fixed; inset: 0; z-index: 60; background: #0008;
+    display: none; align-items: center; justify-content: center; padding: 20px;
+  }
+  .modal-backdrop.open { display: flex; }
+  .modal {
+    background: #f6f7f9; color: inherit; border-radius: 16px; padding: 18px;
+    max-width: 340px; width: 100%; box-shadow: 0 10px 40px #0007;
+    display: flex; flex-direction: column; gap: 10px;
+  }
+  @media (prefers-color-scheme: dark) { .modal { background: #18181e; } }
+  .modal h2 { margin: 0; font-size: 16px; }
+  .modal p { margin: 0; font-size: 13px; color: #666; overflow-wrap: anywhere; }
+  .modal .row button { flex: 1; padding: 10px 0; min-width: 0; }
 </style>
 </head>
 <body>
 <header>
-  <span id="dot"></span>
-  <b>Bob 3D</b>
-  <span id="status">starting</span>
   <div class="tabs">
-    <button class="tab active" data-tab="editorwrap">Edit</button>
-    <button class="tab" data-tab="viewwrap">3D View</button>
-    <button class="tab" data-tab="mcppane">MCP</button>
+    <button class="tab active" data-tab="editorwrap">Editor</button>
+    <button class="tab" data-tab="viewwrap">Viewer</button>
+    <button class="tab icon" data-tab="settingswrap" aria-label="Settings" title="Settings"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19.14 12.94c.04-.3.06-.61.06-.94 0-.32-.02-.64-.07-.94l2.03-1.58a.49.49 0 0 0 .12-.61l-1.92-3.32a.49.49 0 0 0-.59-.22l-2.39.96a7.03 7.03 0 0 0-1.62-.94l-.36-2.54a.48.48 0 0 0-.48-.41h-3.84a.48.48 0 0 0-.48.41l-.36 2.54c-.59.24-1.13.57-1.62.94l-2.39-.96a.49.49 0 0 0-.59.22L2.74 8.87a.48.48 0 0 0 .12.61l2.03 1.58c-.05.3-.07.63-.07.94s.02.64.07.94l-2.03 1.58a.49.49 0 0 0-.12.61l1.92 3.32c.12.22.37.29.59.22l2.39-.96c.5.38 1.03.7 1.62.94l.36 2.54c.05.24.24.41.48.41h3.84c.24 0 .44-.17.48-.41l.36-2.54c.59-.24 1.13-.56 1.62-.94l2.39.96c.22.08.47 0 .59-.22l1.92-3.32a.49.49 0 0 0-.12-.61l-2.01-1.58zM12 15.6A3.6 3.6 0 1 1 12 8.4a3.6 3.6 0 0 1 0 7.2z"/></svg></button>
   </div>
+  <span id="statuswrap"><span id="dot"></span><span id="status">starting</span></span>
 </header>
-<div id="err"></div>
+<div id="err" title="Tap to jump to the error"></div>
 
 <div id="editorwrap" class="pane active">
-  <textarea id="editor" spellcheck="false" autocapitalize="off" autocomplete="off" autocorrect="off"></textarea>
-  <div id="msg">Ready.</div>
+  <div id="edsplit">
+    <div id="gutter" aria-hidden="true">1</div>
+    <textarea id="editor" spellcheck="false" autocapitalize="off" autocomplete="off" autocorrect="off" aria-label="Bob script"></textarea>
+  </div>
+  <div id="caret"><span id="caret-text">Ln <b>1</b>, Col <b>1</b></span><span id="caret-extra"></span><button id="copyout" title="Copy all output">Copy</button></div>
+  <textarea id="msg" readonly spellcheck="false" aria-label="Output"></textarea>
   <div class="bar">
-    <button id="run" class="primary">Run &amp; Check</button>
-    <button id="render">Path Trace</button>
-    <label><input type="checkbox" id="fine"> fine</label>
+    <button id="run" class="primary">Run</button>
+    <button id="render">Render</button>
+    <button id="exportopen">Export</button>
+    <div class="toggles">
+      <label class="tgl" id="lbl-fine" title="Long-press for details" data-tip="<b>Fine render</b> — traces 64 samples per pixel at up to 1100 px wide. Slower, but much cleaner than the standard preview render."><input type="checkbox" id="fine"><span class="knob"></span>Fine</label>
+      <label class="tgl" id="lbl-auto" title="Long-press for details" data-tip="<b>Auto-run</b> — rebuilds the model automatically 0.7 s after you stop typing in the editor."><input type="checkbox" id="autorun"><span class="knob"></span>Auto</label>
+    </div>
   </div>
 </div>
+<div id="tgl-help" role="tooltip" hidden></div>
 
 <div id="viewwrap" class="pane">
   <iframe id="view" title="Bob 3D View"></iframe>
 </div>
 
-<div id="mcppane" class="pane">
-  <div class="card">
-    <h3>On-Device MCP Server (Streamable HTTP)</h3>
-    <p>Point an Android MCP client (like <b>chatmcp</b>) at this local endpoint while Bob 3D is running:</p>
-    <pre id="mcpurl"></pre>
-    <div class="row">
-      <button class="btn" id="copyurl">Copy MCP URL</button>
-      <button class="btn sec" id="copycfg">Copy MCP JSON</button>
+<div id="settingswrap" class="pane">
+  <div class="settings-scroll">
+    <div class="card">
+      <h3>MCP Server</h3>
+      <div class="switchrow">
+        <span>Agent access (local MCP endpoint)</span>
+        <span class="pill stop" id="mcp-state">Stopped</span>
+        <label class="tgl"><input type="checkbox" id="set-mcp"><span class="knob"></span></label>
+      </div>
+      <pre id="mcpurl"></pre>
+      <div class="row">
+        <button class="btn" id="copyurl">Copy URL</button>
+        <button class="btn sec" id="copycfg">Copy config JSON</button>
+        <button class="btn sec" id="regen">New token</button>
+        <button class="btn sec" id="tokentoggle">Hide token</button>
+      </div>
+      <div id="toast" style="font-size:12px;color:#16a34a;min-height:16px"></div>
     </div>
-    <div id="toast"></div>
+
+    <div class="card">
+      <h3>Viewer default</h3>
+      <div class="fields-sheet">
+        <label>Render button camera
+          <select id="set-rendcam">
+            <option value="view">This view (what the screen shows)</option>
+            <option value="script">Script camera</option>
+          </select>
+        </label>
+      </div>
+    </div>
+
+    <div class="card">
+      <h3>Saved files</h3>
+      <p class="hint" style="margin-top:0">Exports live in <code>Downloads/Bob3D</code> on this device.</p>
+      <div id="files-list"></div>
+      <div class="row" style="margin-top:8px">
+        <button class="btn sec" id="files-refresh">Refresh</button>
+        <button class="btn sec" id="files-clear">Clear all</button>
+      </div>
+      <div id="files-note" style="font-size:12px;color:#777;min-height:16px;margin-top:6px"></div>
+    </div>
+
+    <details>
+      <summary>Agent Tools</summary>
+      <div class="inner">
+        <p>With the MCP server on, a local agent can use these tools on this app's script:</p>
+        <p><code>spec</code> — the Bob language reference.</p>
+        <p><code>eval</code> — build, check every part, write GLB / STL / OBJ / 3MF.</p>
+        <p><code>render</code> — path trace PNG / GIF / Y4M at a given size and detail.</p>
+        <p><code>inspect</code> — mesh diagnostics: leaks, stray pieces, warnings.</p>
+        <p>Example prompts: <i>"make a knurled knob 30&nbsp;mm across"</i>, <i>"check the model and fix leaks"</i>, <i>"render the current view 1280×720"</i>.</p>
+      </div>
+    </details>
+
+    <details>
+      <summary>Advanced · Termux</summary>
+      <div class="inner">
+        <p>For stdio MCP clients running in Termux, pair the <code>bob-server-arm64</code> binary from this app's APK with upstream Bob's <code>bob-mcp.py</code>:</p>
+        <p><code>export BOB=/path/to/bob-server-arm64</code><br><code>python3 bob-mcp.py</code></p>
+        <p>The stdio bridge speaks the same protocol as the built-in HTTP endpoint above.</p>
+        <p>The endpoint accepts the token in the <code>k</code> query parameter or as <code>Authorization: Bearer &lt;token&gt;</code>. Generating a new token replaces the old one for <code>/mcp</code> immediately.</p>
+      </div>
+    </details>
   </div>
-  <div class="card">
-    <h3>Exposed Tools</h3>
-    <p><code>spec</code> (language reference), <code>eval</code> (build + checks + GLB/STL/OBJ/3MF + batches), <code>render</code> (PNG/GIF/Y4M path tracing), <code>inspect</code> (mesh diagnostics).</p>
+</div>
+
+<div id="sheet" class="sheet-backdrop">
+  <div class="sheet" role="dialog" aria-label="Export">
+    <div class="sheet-head">
+      <h2>Export</h2>
+      <button class="xclose" id="exportclose" aria-label="Close">&times;</button>
+    </div>
+    <section>
+      <div class="fields-sheet" style="margin:0">
+        <label>File name (without extension) <input id="exp-name" placeholder="default" inputmode="text" autocomplete="off" spellcheck="false"></label>
+      </div>
+    </section>
+    <section>
+      <h3>3D Model</h3>
+      <p class="hint" style="margin-top:0">GLB keeps animation clips; STL, OBJ and 3MF are frame 0.</p>
+      <div class="xgrid">
+        <button class="xbtn" data-export="glb"><b>GLB</b><small>3D model & clip</small></button>
+        <button class="xbtn" data-export="stl"><b>STL</b><small>3D printing</small></button>
+        <button class="xbtn" data-export="obj"><b>OBJ</b><small>Mesh & materials</small></button>
+        <button class="xbtn" data-export="3mf"><b>3MF</b><small>3D printing scene</small></button>
+      </div>
+    </section>
+    <section>
+      <h3>Share</h3>
+      <div class="xgrid">
+        <button class="xbtn" data-export="html"><b>HTML viewer</b><small>One offline page with the 3D model</small></button>
+      </div>
+    </section>
+    <section>
+      <h3>Image & Video</h3>
+      <div class="fields-sheet" id="exp-animtime-wrap" hidden>
+        <label>Time (for the still image) 
+          <select id="exp-time">
+            <option value="current">Current timeline time</option>
+            <option value="default">Start (t = 0)</option>
+            <option value="custom">Custom…</option>
+          </select>
+        </label>
+        <label id="exp-customtime-wrap" hidden>Custom time (seconds) <input id="exp-customtime" inputmode="decimal" autocomplete="off"></label>
+      </div>
+      <div class="fields-sheet">
+        <label>Size <input id="exp-size" inputmode="text" autocomplete="off" spellcheck="false"></label>
+        <label>Detail (spp) <input id="exp-spp" inputmode="numeric" autocomplete="off"></label>
+        <label>Frames <input id="exp-frames" placeholder="from script" inputmode="numeric" autocomplete="off"></label>
+        <label>FPS <input id="exp-fps" placeholder="from script" inputmode="numeric" autocomplete="off"></label>
+      </div>
+      <label class="chk"><input type="checkbox" id="exp-fast"> Fast (draw, no ray tracing)</label>
+      <div class="xgrid">
+        <button class="xbtn" data-export="png"><b>PNG</b><small>Still image</small></button>
+        <button class="xbtn" data-export="gif"><b>GIF</b><small>Looping animation</small></button>
+        <button class="xbtn" data-export="mp4"><b>MP4</b><small>H.264 video, built-in encoder</small></button>
+        <button class="xbtn" data-export="y4m"><b>Y4M</b><small>Raw video (ffmpeg &rarr; MP4)</small></button>
+      </div>
+      <div class="tip-row" id="tip-row" role="button" tabindex="0">Animation syntax (tap to expand the full tip)</div>
+      <p class="hint" id="tip-body">Animate with <code>t</code>, <code>frame</code> and <code>fps</code>: add e.g. <code>render(frames=24, fps=24)</code> and <code>| rot(0, 0, 90*t)</code>. Leave Frames/FPS empty to use the script's <code>render(...)</code> values. PNG is always one frame; a paused Viewer time becomes the exported moment. MP4 is encoded on this device with Android's MediaCodec (H.264) and is much smaller than Y4M.</p>
+    </section>
+    <div id="exp-prog" hidden><i></i></div>
+    <div id="exp-status"></div>
   </div>
-  <div class="card">
-    <h3>Termux / stdio MCP</h3>
-    <p>For stdio clients in Termux, pair <code>bob-android-arm64</code> with upstream <code>bob-mcp.py</code>.</p>
+</div>
+
+<div id="ask-modal" class="modal-backdrop">
+  <div class="modal" role="dialog" aria-label="File already exists">
+    <h2>Replace file?</h2>
+    <p id="ask-text"></p>
+    <div class="row">
+      <button class="btn" id="ask-replace">Replace</button>
+      <button class="btn sec" id="ask-keep">Keep both</button>
+      <button class="btn sec" id="ask-cancel">Cancel</button>
+    </div>
   </div>
 </div>
 
@@ -132,96 +409,540 @@
 const KEY = new URLSearchParams(location.search).get('k') || '';
 const url = p => KEY ? p + (p.includes('?') ? '&' : '?') + 'k=' + encodeURIComponent(KEY) : p;
 const $ = id => document.getElementById(id);
-let viewLoaded = false;
+let viewLoaded = false, viewReady = false, pendingRender = null, exporting = false, state = null, settings = {};
+let selectedPart = null, viewTime = null, errPos = null, autoTimer = 0, outSaved = '';
 
-const mcpEndpoint = location.origin + url('/mcp');
-$('mcpurl').textContent = mcpEndpoint;
-
+/* ---------- tabs ---------- */
 function showTab(id) {
   document.querySelectorAll('.tab').forEach(b => b.classList.toggle('active', b.dataset.tab === id));
   document.querySelectorAll('.pane').forEach(p => p.classList.toggle('active', p.id === id));
-  if (id === 'viewwrap' && !viewLoaded) {
-    viewLoaded = true;
-    $('view').src = url('/view');
+  if (id === 'viewwrap') {
+    if (!viewLoaded) { viewLoaded = true; viewReady = false; $('view').src = url('/view'); }
+    // Opening the Viewer always starts on the model; the render panel is only shown by a Render request.
+    postView({ bob: 'view' });
   }
+  if (id === 'editorwrap' && selectedPart) jumpToPart(selectedPart);
+  if (id === 'settingswrap') { loadSettings(); refreshFiles(); }
 }
-document.querySelectorAll('.tab').forEach(b => b.onclick = () => showTab(b.dataset.tab));
+document.querySelectorAll('.tab').forEach(b => b.onclick = () => {
+  if (b.dataset.tab === 'viewwrap') pendingRender = null; // an explicit tap on Viewer cancels a not-yet-started Render wait
+  showTab(b.dataset.tab);
+});
 
+/* ---------- long-press help for the Fine / Auto toggles ---------- */
+const tglHelp = $('tgl-help');
+let tipTimer = 0, tipShown = false, tipHide = 0;
+function hideTip() { clearTimeout(tipTimer); clearTimeout(tipHide); tglHelp.hidden = true; }
+for (const el of document.querySelectorAll('.tgl[data-tip]')) {
+  el.addEventListener('pointerdown', e => {
+    tipShown = false;
+    clearTimeout(tipTimer);
+    tipTimer = setTimeout(() => {
+      tipShown = true;
+      tglHelp.innerHTML = el.dataset.tip;
+      tglHelp.hidden = false;
+      clearTimeout(tipHide);
+      tipHide = setTimeout(() => { tglHelp.hidden = true; }, 4200);
+    }, 450);
+  });
+  for (const ev of ['pointerup', 'pointercancel', 'pointerleave']) el.addEventListener(ev, () => clearTimeout(tipTimer));
+  el.addEventListener('click', e => { if (tipShown) { e.preventDefault(); e.stopPropagation(); tipShown = false; } }, true);
+}
+addEventListener('pointerdown', e => { if (!e.target.closest || !e.target.closest('.tgl[data-tip]')) hideTip(); }, true);
+
+/* ---------- editor: gutter, caret, jump to line ---------- */
+const editor = $('editor'), gutter = $('gutter');
+function renderGutter() {
+  const n = editor.value.split('\n').length;
+  if (renderGutter.n !== n) {
+    renderGutter.n = n;
+    let s = '';
+    for (let i = 1; i <= n; i++) s += i + '\n';
+    gutter.textContent = s;
+  }
+  syncGutter();
+}
+function syncGutter() { gutter.scrollTop = editor.scrollTop; }
+function updateCaret() {
+  const pos = editor.selectionStart, before = editor.value.slice(0, pos);
+  const line = before.split('\n').length, col = pos - (before.lastIndexOf('\n') + 1) + 1;
+  const c = $('caret-text');
+  c.textContent = '';
+  const b1 = document.createElement('b'); b1.textContent = String(line);
+  const b2 = document.createElement('b'); b2.textContent = String(col);
+  c.append('Ln ', b1, ', Col ', b2);
+  const ex = $('caret-extra'); ex.textContent = selectedPart ? '  ·  ' + selectedPart : '';
+}
+$('copyout').onclick = async () => {
+  try {
+    await navigator.clipboard.writeText($('msg').value);
+    $('copyout').textContent = 'Copied';
+    setTimeout(() => { $('copyout').textContent = 'Copy'; }, 1200);
+  } catch { $('msg').select(); }
+};
+editor.addEventListener('input', () => { renderGutter(); updateCaret(); scheduleAuto(); });
+editor.addEventListener('scroll', syncGutter);
+['keyup', 'click', 'touchend', 'select'].forEach(ev => editor.addEventListener(ev, updateCaret));
+function jumpTo(line, col) {
+  const lines = editor.value.split('\n');
+  let idx = 0;
+  for (let i = 0; i < line - 1 && i < lines.length; i++) idx += lines[i].length + 1;
+  idx = Math.min(idx + Math.max(0, (col || 1) - 1), editor.value.length);
+  editor.focus();
+  editor.setSelectionRange(idx, Math.min(idx + 1, editor.value.length));
+  const lh = 20;
+  editor.scrollTop = Math.max(0, (line - 1) * lh - editor.clientHeight / 2);
+  syncGutter(); updateCaret();
+}
+function jumpToPart(name) {
+  const defs = (state && state.hints && state.hints.defs) || {};
+  const d = defs[name];
+  if (d) { jumpTo(d.line, d.col); flashStatus('jumped to ' + name); }
+}
+function flashStatus(t) { const s = $('status'); s.dataset.flash = t; }
+$('err').onclick = () => { if (errPos) jumpTo(errPos.line, errPos.col); };
+$('msg').addEventListener('click', () => {
+  const pos = $('msg').selectionStart, before = $('msg').value.slice(0, pos);
+  const line = $('msg').value.slice(0, pos).split('\n').length;
+  const text = $('msg').value.split('\n')[line - 1] || '';
+  const m = text.match(/line (\d+)(?: col (\d+))?/);
+  if (m) jumpTo(+m[1], +(m[2] || 1));
+});
+
+/* ---------- run / auto-run ---------- */
+function scheduleAuto() {
+  if (!$('autorun').checked) return;
+  clearTimeout(autoTimer);
+  autoTimer = setTimeout(run, 700);
+}
+async function run() {
+  $('run').disabled = true; out('building…');
+  try {
+    const r = await fetch(url('/script'), {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ script: editor.value })
+    });
+    if (!r.ok) out((await r.text()).trim());
+  } catch (e) { out(String(e)); }
+  $('run').disabled = false;
+}
+$('run').onclick = run;
+
+function out(text) {
+  const m = $('msg');
+  if (text !== m.value) { m.value = text; outSaved = text; }
+}
+$('render').onclick = () => {
+  const fine = $('fine').checked;
+  showTab('viewwrap');
+  // The viewer iframe loads lazily: queue the first Render until it is ready so it opens the render panel automatically.
+  if (viewReady) postView({ bob: 'render', fine });
+  else pendingRender = { fine };
+};
+
+/* ---------- viewer iframe bridge ---------- */
+function postView(msg) { try { $('view').contentWindow.postMessage(msg, '*'); } catch (e) {} }
+addEventListener('message', e => {
+  const d = e.data || {};
+  if (d.bob === 'selected') {
+    selectedPart = d.name || null;
+    updateCaret();
+    if (document.querySelector('#editorwrap.active') && selectedPart) jumpToPart(selectedPart);
+  } else if (d.bob === 'time') {
+    viewTime = d;
+    updateTimeSelector();
+  }
+});
+$('view').addEventListener('load', () => {
+  if (!viewLoaded) return;
+  viewReady = true;
+  postSettingsToView();
+  if (pendingRender) { const r = pendingRender; pendingRender = null; postView({ bob: 'render', fine: r.fine }); }
+});
+function postSettingsToView() {
+  postView({ bob: 'settings', renderCamera: settings.renderCamera || 'view' });
+}
+
+/* ---------- MCP ---------- */
+let token = '', tokenHidden = false;
+function mcpEndpointUrl() { return location.origin + '/mcp?k=' + encodeURIComponent(token); }
+function drawMcp() {
+  $('mcpurl').textContent = tokenHidden ? location.origin + '/mcp?k=•••••' : mcpEndpointUrl();
+  const on = !!(state && state.mcp && state.mcp.enabled);
+  const pill = $('mcp-state');
+  pill.textContent = on ? 'Running' : 'Stopped';
+  pill.className = 'pill ' + (on ? 'run' : 'stop');
+  $('set-mcp').checked = on;
+  $('tokentoggle').textContent = tokenHidden ? 'Show token' : 'Hide token';
+}
 $('copyurl').onclick = async () => {
-  try { await navigator.clipboard.writeText(mcpEndpoint); $('toast').textContent = 'Copied MCP URL.'; }
+  try { await navigator.clipboard.writeText(mcpEndpointUrl()); $('toast').textContent = 'Copied MCP URL.'; }
   catch { $('toast').textContent = 'Select and copy the URL above.'; }
 };
 $('copycfg').onclick = async () => {
-  const cfg = JSON.stringify({ mcpServers: { bob: { type: 'http', url: mcpEndpoint } } }, null, 2);
+  const cfg = JSON.stringify({ mcpServers: { bob: { type: 'http', url: mcpEndpointUrl() } } }, null, 2);
   try { await navigator.clipboard.writeText(cfg); $('toast').textContent = 'Copied MCP config JSON.'; }
   catch { $('toast').textContent = cfg; }
 };
-
-$('run').onclick = async () => {
-  $('run').disabled = true;
-  $('msg').textContent = 'Building…';
+$('tokentoggle').onclick = () => { tokenHidden = !tokenHidden; drawMcp(); saveSettings({ mcpHideToken: tokenHidden }); };
+$('regen').onclick = async () => {
   try {
-    const r = await fetch(url('/script'), {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ script: $('editor').value })
-    });
-    if (!r.ok) $('msg').textContent = (await r.text()).trim();
-  } catch (e) { $('msg').textContent = String(e); }
-  $('run').disabled = false;
+    const r = await fetch(url('/mcp/regenerate'), { method: 'POST' });
+    const j = r.ok ? await r.json() : null;
+    if (j && j.mcp) { token = j.mcp.token; drawMcp(); $('toast').textContent = 'New token generated.'; }
+    else $('toast').textContent = 'Could not regenerate the token.';
+  } catch (e) { $('toast').textContent = String(e); }
 };
 
-$('render').onclick = async () => {
-  $('render').disabled = true;
+/* ---------- settings (persisted on the server; UI lives where each option is used) ---------- */
+function applySettingsToUi() {
+  $('autorun').checked = settings.autoRun !== false;
+  $('exp-size').value = settings.exportSize || '1280x720';
+  $('exp-spp').value = settings.exportSpp != null ? settings.exportSpp : 32;
+  if (settings.exportFrames != null) $('exp-frames').value = settings.exportFrames;
+  if (settings.exportFps != null) $('exp-fps').value = settings.exportFps;
+  $('exp-fast').checked = !!settings.exportFast;
+  $('set-rendcam').value = settings.renderCamera === 'script' ? 'script' : 'view';
+  if (settings.exportTimeMode === 'default' && $('exp-time')) $('exp-time').value = 'default';
+  tokenHidden = !!settings.mcpHideToken;
+}
+async function saveSettings(patch) {
+  Object.assign(settings, patch);
   try {
-    const r = await fetch(url('/render'), {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ fine: $('fine').checked })
+    const r = await fetch(url('/settings'), {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(patch)
     });
-    if (!r.ok) $('msg').textContent = (await r.text()).trim();
-    else showTab('viewwrap');
-  } catch (e) { $('msg').textContent = String(e); }
-  $('render').disabled = false;
+    if (r.ok) {
+      const j = await r.json();
+      const keep = settings;
+      settings = Object.assign({}, keep, j.settings || {});
+      if (j.mcp) token = j.mcp.token;
+      drawMcp();
+    }
+  } catch (e) { /* offline: keep local */ }
+  postSettingsToView();
+}
+$('autorun').addEventListener('change', () => { saveSettings({ autoRun: $('autorun').checked }); if ($('autorun').checked) scheduleAuto(); });
+$('set-rendcam').addEventListener('change', () => saveSettings({ renderCamera: $('set-rendcam').value }));
+$('set-mcp').addEventListener('change', () => saveSettings({ mcpEnabled: $('set-mcp').checked }));
+async function loadSettings() {
+  try {
+    const r = await fetch(url('/settings'));
+    if (r.ok) {
+      const j = await r.json();
+      settings = j.settings || {};
+      if (j.mcp) token = j.mcp.token;
+      applySettingsToUi(); drawMcp();
+    }
+  } catch (e) { /* first run offline */ }
+}
+loadSettings();
+
+/* ---------- exported files ---------- */
+const bridge = () => window.BobAndroid;
+function refreshFiles() {
+  const b = bridge();
+  if (!b || !b.listExports) { $('files-note').textContent = 'File management is available in the Android app.'; return; }
+  try {
+    const j = JSON.parse(b.listExports());
+    const list = $('files-list'); list.textContent = '';
+    let total = 0;
+    for (const f of j.files || []) {
+      total += f.size || 0;
+      const row = document.createElement('div'); row.className = 'frow';
+      const name = document.createElement('span'); name.textContent = f.name;
+      const size = document.createElement('small'); size.textContent = fmtBytes(f.size || 0);
+      const del = document.createElement('button'); del.className = 'del'; del.textContent = 'Delete';
+      del.onclick = () => {
+        try {
+          const r = JSON.parse(b.deleteExport(f.name));
+          refreshFiles();
+          $('files-note').textContent = r.ok ? 'Deleted ' + f.name + ' · ' + $('files-note').textContent : (r.error || 'could not delete');
+        } catch (_) { $('files-note').textContent = 'Could not delete ' + f.name; }
+      };
+      row.append(name, size, del); list.append(row);
+    }
+    if (!(j.files || []).length) $('files-note').textContent = 'No exported files yet.';
+    else $('files-note').textContent = (j.files.length + ' file' + (j.files.length === 1 ? '' : 's') + ' · ' + fmtBytes(total));
+  } catch (e) { $('files-note').textContent = String(e); }
+}
+$('files-refresh').onclick = refreshFiles;
+$('files-clear').onclick = () => {
+  const b = bridge();
+  if (!b || !b.clearExports) return;
+  try {
+    const r = JSON.parse(b.clearExports());
+    refreshFiles();
+    if (r.ok) $('files-note').textContent = 'Cleared all exported files.';
+    else $('files-note').textContent = r.error || 'could not clear';
+  } catch (_) {}
 };
 
+/* ---------- export sheet ---------- */
+const EXPORT_META = {
+  glb: ['bob-model.glb', 'model/gltf-binary'],
+  stl: ['bob-model.stl', 'model/stl'],
+  obj: ['bob-model.obj', 'model/obj'],
+  '3mf': ['bob-model.3mf', 'model/3mf'],
+  png: ['bob-render.png', 'image/png'],
+  gif: ['bob-clip.gif', 'image/gif'],
+  mp4: ['bob-clip.mp4', 'video/mp4'],
+  y4m: ['bob-clip.y4m', 'video/x-y4m'],
+  html: ['bob-viewer.html', 'text/html']
+};
+const exportButtons = () => Array.from(document.querySelectorAll('[data-export]'));
+function setExpStatus(text, kind) {
+  const el = $('exp-status');
+  el.textContent = text || '';
+  el.className = kind || '';
+  if (text) out(text);
+}
+function openExport() {
+  syncSheetFromSettings();
+  $('sheet').classList.add('open');
+  updateTimeSelector();
+}
+function closeExport() { $('sheet').classList.remove('open'); }
+$('exportopen').onclick = openExport;
+$('exportclose').onclick = closeExport;
+$('sheet').onclick = e => { if (e.target === $('sheet')) closeExport(); };
+$('tip-row').onclick = () => { $('tip-row').classList.toggle('open'); $('tip-body').classList.toggle('open'); };
+function syncSheetFromSettings() {
+  if (!$('exp-size').value) $('exp-size').value = settings.exportSize || '1280x720';
+  if (settings.exportSpp != null) $('exp-spp').value = settings.exportSpp;
+  if (settings.exportFrames != null) $('exp-frames').value = settings.exportFrames;
+  if (settings.exportFps != null) $('exp-fps').value = settings.exportFps;
+  $('exp-fast').checked = !!settings.exportFast;
+  $('exp-time').value = settings.exportTimeMode === 'default' ? 'default' : 'current';
+  $('exp-customtime-wrap').hidden = true;
+}
+function updateTimeSelector() {
+  const animated = !!(state && state.hints && state.hints.animated);
+  $('exp-animtime-wrap').hidden = !animated;
+  if (!animated) return;
+  const opt = $('exp-time').options[0];
+  if (viewTime && viewTime.mode) {
+    const frames = viewTime.frames > 1 ? ' · F' + (viewTime.frame + 1) + '/' + viewTime.frames : '';
+    opt.textContent = 'Current (' + Number(viewTime.t).toFixed(2) + 's' + frames + ')';
+  } else {
+    opt.textContent = 'Current timeline time';
+  }
+}
+$('exp-time').addEventListener('change', () => {
+  $('exp-customtime-wrap').hidden = $('exp-time').value !== 'custom';
+});
+function fmtBytes(n) {
+  if (n < 1024) return n + ' B';
+  if (n < 1048576) return (n / 1024).toFixed(1) + ' KB';
+  return (n / 1048576).toFixed(1) + ' MB';
+}
+function wholeField(id, label, min, max) {
+  const raw = $(id).value.trim();
+  if (!raw) return null;
+  const n = Number(raw);
+  if (!Number.isInteger(n) || n < min || n > max) throw new Error(label + ' must be a whole number from ' + min + ' to ' + max + '.');
+  return n;
+}
+function blobToBase64(blob) {
+  return new Promise((resolve, reject) => {
+    const fr = new FileReader();
+    fr.onerror = () => reject(fr.error || new Error('could not read the exported file'));
+    fr.onload = () => {
+      const s = String(fr.result || '');
+      const comma = s.indexOf(',');
+      resolve(comma >= 0 ? s.slice(comma + 1) : '');
+    };
+    fr.readAsDataURL(blob);
+  });
+}
+function askReplace(name) {
+  return new Promise(resolve => {
+    $('ask-text').textContent = '"' + name + '" already exists in Downloads/Bob3D.';
+    const modal = $('ask-modal'); modal.classList.add('open');
+    const done = choice => { modal.classList.remove('open'); resolve(choice); };
+    $('ask-replace').onclick = () => done('replace');
+    $('ask-keep').onclick = () => done('keep');
+    $('ask-cancel').onclick = () => done('cancel');
+  });
+}
+function exportFileName(format) {
+  const raw = $('exp-name').value.trim().replace(/[\\/:*?"<>|]/g, '');
+  const base = raw || EXPORT_META[format][0].replace(/\.[a-z0-9]+$/i, '');
+  return base + '.' + format;
+}
+async function deliverFile(name, mime, blob) {
+  const b = bridge();
+  const isMp4 = mime === 'video/mp4';
+  if (b && b.beginExport) {
+    const b64 = await blobToBase64(blob);
+    let replace = false, finalName = name;
+    if (b.fileExists && b.fileExists(name) === 'true') {
+      const choice = await askReplace(name);
+      if (choice === 'cancel') { setExpStatus('Export cancelled.', ''); return null; }
+      replace = choice === 'replace'; // keep: MediaStore writes "name (1).ext"
+    }
+    try {
+      setExpStatus(isMp4 ? 'Encoding MP4 on this device (' + fmtBytes(blob.size) + ' video frames)…' : 'Saving ' + name + ' (' + fmtBytes(blob.size) + ')…', 'busy');
+      let res = b.beginExport(finalName, mime, replace);
+      if (res !== 'ok') throw new Error(res || 'could not start saving');
+      const CHUNK = 262144;
+      for (let i = 0, n = 0; i < b64.length; i += CHUNK, n++) {
+        res = b.appendExport(b64.slice(i, i + CHUNK));
+        if (res !== 'ok') throw new Error(res || 'could not write the exported file');
+        if ((n & 7) === 7) await new Promise(r => setTimeout(r, 0));
+      }
+      if (isMp4) { setExpStatus('Encoding H.264 MP4 with the device encoder…', 'busy'); await new Promise(r => setTimeout(r, 30)); }
+      const fin = JSON.parse(b.finishExport());
+      if (!fin.ok) throw new Error(fin.error || 'could not save the exported file');
+      refreshFiles();
+      return 'Saved to Downloads/Bob3D/' + fin.name + ' (' + fmtBytes(fin.size) + ').';
+    } catch (e) {
+      try { b.abortExport(); } catch (_) {}
+      throw e;
+    }
+  }
+  if (isMp4) throw new Error('MP4 export uses the built-in encoder in the Android app. In a desktop browser, export Y4M and convert it with ffmpeg.');
+  // Plain browser fallback (no Android bridge): trigger a normal download.
+  const href = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = href; a.download = name;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(href), 30000);
+  return 'Downloaded ' + name + ' (' + fmtBytes(blob.size) + ').';
+}
+function exportTime() {
+  const animated = !!(state && state.hints && state.hints.animated);
+  if (!animated) return null;
+  const mode = $('exp-time').value;
+  if (mode === 'current') return viewTime && viewTime.mode ? Math.max(0, +viewTime.t) : 0;
+  if (mode === 'custom') {
+    const n = Number($('exp-customtime').value);
+    if (!isFinite(n) || n < 0) throw new Error('Custom time must be a number of seconds, 0 or more.');
+    return n;
+  }
+  return null; // script default
+}
+async function runExport(format) {
+  if (exporting) return;
+  const meta = EXPORT_META[format];
+  if (!meta) return;
+  const isPicture = format === 'png' || format === 'gif' || format === 'y4m' || format === 'mp4';
+  const serverFormat = format === 'mp4' ? 'y4m' : format;
+  const body = { format: serverFormat, script: editor.value };
+  try {
+    if (isPicture) {
+      if (format === 'mp4' && !(bridge() && bridge().beginExport)) throw new Error('MP4 export uses the built-in encoder in the Android app. In a desktop browser, export Y4M and convert it with ffmpeg.');
+      const size = $('exp-size').value.trim();
+      if (size) {
+        if (!/^[0-9]{1,5}x[0-9]{1,5}$/.test(size)) throw new Error('Size should look like 720x520.');
+        body.size = size;
+      }
+      const spp = wholeField('exp-spp', 'Detail (spp)', 1, 65536);
+      if (spp !== null) body.spp = spp;
+      if ($('exp-fast').checked) body.fast = true;
+      if (format === 'png') {
+        body.frames = 1;
+        const t = exportTime();
+        if (t !== null) body.time = t;
+      } else {
+        const frames = wholeField('exp-frames', 'Frames', 1, 10000);
+        const fps = wholeField('exp-fps', 'FPS', 1, 1000);
+        if (frames !== null) body.frames = frames;
+        if (fps !== null) body.fps = fps;
+      }
+      if (body.size || body.spp != null || body.fast) saveSettings({
+        exportSize: body.size || settings.exportSize,
+        exportSpp: body.spp != null ? body.spp : settings.exportSpp,
+        exportFrames: body.frames > 1 ? body.frames : settings.exportFrames,
+        exportFps: body.fps != null ? body.fps : settings.exportFps,
+        exportFast: !!body.fast, exportTimeMode: $('exp-time').value === 'default' ? 'default' : 'current'
+      });
+    }
+    exporting = true;
+    exportButtons().forEach(b => b.disabled = true);
+    const label = format.toUpperCase();
+    setExpStatus(isPicture ? 'Rendering ' + label + '…' : 'Building ' + label + '…', 'busy');
+    $('exp-prog').hidden = false;
+    $('exp-prog').firstElementChild.style.width = '2%';
+    const r = await fetch(url('/export'), {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body)
+    });
+    if (!r.ok) {
+      const txt = (await r.text()).trim();
+      throw new Error(txt || ('export failed (' + r.status + ')'));
+    }
+    const blob = await r.blob();
+    const name = exportFileName(format);
+    const ctype = (r.headers.get('Content-Type') || meta[1]).split(';')[0].trim();
+    const mime = format === 'mp4' ? 'video/mp4' : (blob.type || ctype || meta[1]);
+    const okText = await deliverFile(name, mime, blob);
+    if (okText) setExpStatus(okText, 'ok');
+  } catch (e) {
+    setExpStatus(String(e && e.message ? e.message : e), 'error');
+  } finally {
+    exporting = false;
+    exportButtons().forEach(b => b.disabled = false);
+  }
+}
+exportButtons().forEach(b => b.onclick = () => runExport(b.dataset.export));
+
+/* ---------- live state (SSE) ---------- */
 fetch(url('/script')).then(r => r.ok ? r.text() : '').then(t => {
-  if (t && !$('editor').value) $('editor').value = t;
+  if (t && !editor.value) { editor.value = t; renderGutter(); updateCaret(); }
 }).catch(() => {});
 
-const es = new EventSource(url('/events'));
-es.onmessage = m => {
-  let s; try { s = JSON.parse(m.data); } catch { return; }
+function applyState(s) {
+  state = s;
   const dot = $('dot'), status = $('status');
   dot.className = s.status || '';
-  if (s.status === 'building') {
-    status.textContent = 'building…';
-  } else if (s.status === 'error') {
+  const hints = s.hints || {};
+  if (s.status === 'error') {
     status.textContent = 'error';
     const e = s.error || {};
+    errPos = e.line ? { line: e.line, col: e.col || 1 } : null;
     $('err').style.display = 'block';
     $('err').textContent = (e.message || '') + (e.source ? '\n' + e.source : '');
-    $('msg').textContent = e.message || 'Error';
+    out((e.message || 'Error') + (e.line ? '  (tap to jump to line ' + e.line + ')' : ''));
   } else {
     $('err').style.display = 'none';
-    const parts = s.parts || {};
-    const names = Object.keys(parts);
-    status.textContent = 'ok · ' + names.length + ' part' + (names.length === 1 ? '' : 's') +
-      (s.ms ? ' · ' + s.ms + ' ms' : '');
+    errPos = null;
+    const parts = s.parts || {}, names = Object.keys(parts);
+    status.textContent = s.status === 'building' ? 'building…' :
+      names.length + ' p' +
+      (s.ms ? ' · ' + s.ms + ' ms' : '') +
+      (hints.animated ? ' · anim' : '');
     const lines = names.map(k => {
       const p = parts[k];
       return '- ' + k + ': F=' + (p.faces ?? '?') + ' WT=' + (p.watertight === false ? 'NO' : 'ok');
     });
-    if (s.warnings && s.warnings.length) {
-      lines.unshift(...s.warnings.map(w => 'warning: ' + w));
-    }
-    if (s.render && s.render.status === 'busy') lines.push('rendering…');
-    else if (s.render && s.render.status === 'ok') lines.push('rendered: ' + s.render.what + ' (' + s.render.ms + ' ms)');
-    else if (s.render && s.render.status === 'error') lines.push('render error: ' + s.render.error);
-    $('msg').textContent = lines.join('\n') || 'OK';
+    for (const w of (s.warnings || [])) lines.unshift('warning: ' + w);
+    const r = s.render || {};
+    if (r.status === 'busy') lines.push('rendering… ' + (r.pct || 0) + '%  ' + (r.text || ''));
+    else if (r.status === 'ok') lines.push('rendered: ' + r.what + ' (' + r.ms + ' ms)');
+    else if (r.status === 'error') lines.push('render error: ' + r.error);
+    out(lines.join('\n') || 'OK');
   }
-};
+  // export progress from the same stream
+  if (s.export && s.export.status === 'busy') {
+    $('exp-prog').hidden = false;
+    $('exp-prog').firstElementChild.style.width = Math.max(2, Math.min(100, s.export.pct || 0)) + '%';
+    setExpStatus((s.export.text || 'Exporting…') + ' ' + (s.export.pct || 0) + '%', 'busy');
+  } else if (s.export && s.export.status === 'ok' && s.export.pct === 100) {
+    $('exp-prog').hidden = false;
+    $('exp-prog').firstElementChild.style.width = '100%';
+  } else if (s.export && s.export.status === 'error') {
+    setExpStatus('Export failed: ' + (s.export.text || ''), 'error');
+    $('exp-prog').hidden = true;
+  }
+  updateTimeSelector();
+  drawMcp();
+}
+const es = new EventSource(url('/events'));
+es.onmessage = m => { let s; try { s = JSON.parse(m.data); } catch { return; } applyState(s); };
 es.onerror = () => { $('dot').className = ''; $('status').textContent = 'reconnecting…'; };
+renderGutter();
 </script>
 </body>
 </html>

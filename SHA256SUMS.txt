@@ -1,0 +1,17 @@
+SHA256SUMS for Bob 3D v0.2.0 (Android)
+========================================
+
+All APKs are signed with the same release key (certificate SHA-256):
+650087d30f5c7c91816e25e9a17cfc713bf5eab15bead9413297000dbca36f2d
+
+bob-android-arm64-v8a.apk
+  1566240 bytes
+  sha256=5667ea65ccf41aecc4fafa43478ac14031aca54d13007f3d666fad5a484d7814
+
+bob-android-x86_64.apk
+  1861149 bytes
+  sha256=24a1a8534402ef8107935d59923fd724466a8ac9abe33bf3249ee32ae43401a7
+
+bob-android-universal.apk
+  3319395 bytes
+  sha256=fc2035069b1a6e929207a3c21f45ed605399d9ce4b99fc35471204de560705c9

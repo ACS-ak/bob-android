@@ -69,28 +69,38 @@ class TestBobAndroidArtifacts(unittest.TestCase):
                 self.assertGreaterEqual(align, 0x4000)
             self.assertIn("/system/bin/linker64", interps)
 
-    def test_apk_structure_and_permissions(self):
-        apk = DIST / "bob-android.apk"
-        self.assertTrue(apk.is_file(), f"Missing {apk}")
-        with zipfile.ZipFile(apk, "r") as zf:
-            names = set(zf.namelist())
-            self.assertIn("AndroidManifest.xml", names)
-            self.assertIn("classes.dex", names)
-            self.assertIn("resources.arsc", names)
-            for abi in ("arm64-v8a", "x86_64"):
-                entry = f"lib/{abi}/libmain.so"
-                self.assertIn(entry, names, f"Missing {entry} in APK")
-                info = zf.getinfo(entry)
-                self.assertEqual(info.compress_type, zipfile.ZIP_STORED, f"{entry} must be uncompressed")
-                mode = (info.external_attr >> 16) & 0o777
-                self.assertEqual(mode, 0o755, f"{entry} must have 0755 mode, got {oct(mode)}")
-                # Verify embedded binary is valid 16 KiB-aligned Android ELF
-                raw = zf.read(entry)
-                e_type, _machine, loads, interps = parse_elf64_program_headers(raw)
-                self.assertEqual(e_type, 3)
-                self.assertIn("/system/bin/linker64", interps)
-                for align in loads:
-                    self.assertGreaterEqual(align, 0x4000)
+    def test_apk_variants(self):
+        machine_for = {"arm64-v8a": 183, "x86_64": 62}
+        variants = {
+            "bob-android-arm64-v8a.apk": ("arm64-v8a",),
+            "bob-android-x86_64.apk": ("x86_64",),
+            "bob-android-universal.apk": ("arm64-v8a", "x86_64"),
+        }
+        for apk_name, expected_abis in variants.items():
+            with self.subTest(apk=apk_name):
+                apk = DIST / apk_name
+                self.assertTrue(apk.is_file(), f"Missing {apk}")
+                with zipfile.ZipFile(apk, "r") as zf:
+                    names = set(zf.namelist())
+                    self.assertIn("AndroidManifest.xml", names)
+                    self.assertIn("classes.dex", names)
+                    self.assertIn("resources.arsc", names)
+                    libs = {n.split("/")[1] for n in names if n.startswith("lib/") and n.endswith("/libmain.so")}
+                    self.assertEqual(libs, set(expected_abis), f"{apk_name} ABIs: {sorted(libs)}")
+                    for abi in expected_abis:
+                        entry = f"lib/{abi}/libmain.so"
+                        info = zf.getinfo(entry)
+                        self.assertEqual(info.compress_type, zipfile.ZIP_STORED, f"{entry} must be uncompressed")
+                        mode = (info.external_attr >> 16) & 0o777
+                        self.assertEqual(mode, 0o755, f"{entry} must have 0755 mode, got {oct(mode)}")
+                        # Verify embedded binary is valid 16 KiB-aligned Android ELF for this ABI
+                        raw = zf.read(entry)
+                        e_type, e_machine, loads, interps = parse_elf64_program_headers(raw)
+                        self.assertEqual(e_type, 3)
+                        self.assertEqual(e_machine, machine_for[abi])
+                        self.assertIn("/system/bin/linker64", interps)
+                        for align in loads:
+                            self.assertGreaterEqual(align, 0x4000)
 
 
 if __name__ == "__main__":

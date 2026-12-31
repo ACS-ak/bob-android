@@ -8,21 +8,32 @@
 #![allow(dead_code, unused_variables, unused_mut, unused_imports, unused_assignments)]
 
 use std::collections::HashMap;
-use std::io::{Read as IoRead, Write as IoWrite};
+use std::io::{BufRead, BufReader, Read as IoRead, Write as IoWrite};
 use std::net::{TcpListener, TcpStream};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Stdio};
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Condvar, Mutex};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
-const SERVER_VERSION: &str = "0.1.0";
+const SERVER_VERSION: &str = "0.2.0";
 const MODERN: &[&str] = &["2026-07-28"];
 const LEGACY: &[&str] = &["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"];
 const IMAGE_BYTES: usize = 4_000_000;
 const SHOW_WIDTH: usize = 512;
 const MESH_EXTS: &[&str] = &["glb", "stl", "obj", "3mf"];
 const PICTURE_EXTS: &[&str] = &["png", "gif", "y4m"];
+// (format, Content-Type, download filename) for the in-app export endpoint.
+const EXPORT_FORMATS: &[(&str, &str, &str)] = &[
+    ("glb", "model/gltf-binary", "bob-model.glb"),
+    ("stl", "model/stl", "bob-model.stl"),
+    ("obj", "model/obj", "bob-model.obj"),
+    ("3mf", "model/3mf", "bob-model.3mf"),
+    ("png", "image/png", "bob-render.png"),
+    ("gif", "image/gif", "bob-clip.gif"),
+    ("y4m", "video/x-y4m", "bob-clip.y4m"),
+    ("html", "text/html; charset=utf-8", "bob-viewer.html"),
+];
 const INSTRUCTIONS: &str = "Bob builds solid parts and renders scenes from short scripts. Read spec once. eval checks every part: fix leaks, stray pieces and warnings. render with preview=true to check the look. Relative paths are in cwd.";
 
 const INDEX_HTML: &str = include_str!("index.html");
@@ -560,6 +571,7 @@ struct State {
     hints: J,
     src_id: String,
     render: J, // {} or {status, n, rev, what, ms, error}
+    export: J, // {} or {status, pct, text, format} for the active/last export
     model: Vec<u8>,
     picture: Vec<u8>,
 }
@@ -568,12 +580,103 @@ struct Shared {
     st: Mutex<State>,
     cv: Condvar,
     work: PathBuf,
-    key: String,
+    key: Mutex<String>,
     port: u16,
     job: Mutex<Option<Arc<Mutex<Child>>>>,
     out_count: AtomicU64,
     spec_cache: Mutex<HashMap<String, String>>,
     mcp_lock: Mutex<()>,
+    export_lock: Mutex<()>,
+    mcp_enabled: AtomicBool,
+    mcp_token: Mutex<String>,
+    mcp_rotated: AtomicBool,
+    settings: Mutex<J>,
+    settings_path: PathBuf,
+    pose_lock: Mutex<()>,
+    pose_cache: Mutex<Vec<(String, Vec<u8>)>>,
+}
+
+fn default_settings() -> J {
+    let mut o = J::obj();
+    o.set("exportSize", J::S("1280x720".into()));
+    o.set("exportSpp", J::Num(32.0));
+    o.set("exportFrames", J::Num(24.0));
+    o.set("exportFps", J::Num(12.0));
+    o.set("exportFast", J::Bool(false));
+    o.set("exportTimeMode", J::S("current".into()));
+    o.set("autoRun", J::Bool(true));
+    o.set("renderCamera", J::S("view".into()));
+    o.set("renderSpp", J::Num(16.0));
+    o.set("mcpEnabled", J::Bool(true));
+    o.set("mcpHideToken", J::Bool(false));
+    o
+}
+
+fn valid_size(s: &str) -> bool {
+    let Some((a, b)) = s.split_once('x') else { return false };
+    if a.is_empty() || b.is_empty() || a.len() > 5 || b.len() > 5 {
+        return false;
+    }
+    match (a.parse::<u32>(), b.parse::<u32>()) {
+        (Ok(w), Ok(h)) => (16..=8192).contains(&w) && (16..=8192).contains(&h),
+        _ => false,
+    }
+}
+
+/// Merges a settings patch over `base`, keeping only known keys with valid types.
+fn merge_settings(base: &J, incoming: &J) -> J {
+    let mut out = J::obj();
+    let defaults = default_settings();
+    let get = |k: &str| -> J {
+        incoming
+            .get(k)
+            .or_else(|| base.get(k))
+            .or_else(|| defaults.get(k))
+            .cloned()
+            .unwrap_or(J::Null)
+    };
+    let bool_set = |k: &str, out: &mut J| {
+        let v = get(k);
+        if let Some(b) = v.as_bool() {
+            out.set(k, J::Bool(b));
+        }
+    };
+    let choice = |k: &str, allowed: &[&str], out: &mut J| {
+        if let Some(s) = get(k).as_str() {
+            if allowed.contains(&s) {
+                out.set(k, J::S(s.to_string()));
+            }
+        }
+    };
+    let int_range = |k: &str, lo: f64, hi: f64, out: &mut J| {
+        if let Some(n) = get(k).as_f64() {
+            if n.is_finite() {
+                out.set(k, J::Num(n.round().clamp(lo, hi)));
+            }
+        }
+    };
+    if let Some(s) = get("exportSize").as_str() {
+        out.set(
+            "exportSize",
+            J::S(if valid_size(s) { s.to_string() } else { "1280x720".into() }),
+        );
+    }
+    int_range("exportSpp", 1.0, 4096.0, &mut out);
+    int_range("exportFrames", 1.0, 600.0, &mut out);
+    int_range("exportFps", 1.0, 120.0, &mut out);
+    bool_set("exportFast", &mut out);
+    choice("exportTimeMode", &["current", "default"], &mut out);
+    bool_set("autoRun", &mut out);
+    choice("renderCamera", &["view", "script"], &mut out);
+    int_range("renderSpp", 1.0, 512.0, &mut out);
+    bool_set("mcpEnabled", &mut out);
+    bool_set("mcpHideToken", &mut out);
+    // Legacy keys (haptics, loop) are intentionally dropped if an old settings file still has them.
+    out
+}
+
+fn save_settings(path: &Path, settings: &J) {
+    let _ = std::fs::write(path, settings.to_json().as_bytes());
 }
 
 impl Shared {
@@ -582,6 +685,37 @@ impl Shared {
         f(&mut st);
         st.v += 1;
         self.cv.notify_all();
+    }
+
+    fn state_json(&self, st: &State) -> J {
+        let mut o = Shared::state_json_from(st);
+        let mut m = J::obj();
+        let en = self.mcp_enabled.load(Ordering::Relaxed);
+        m.set("enabled", J::Bool(en));
+        m.set("running", J::Bool(en));
+        o.set("mcp", m);
+        o
+    }
+
+    fn mcp_info(&self) -> J {
+        let enabled = self.mcp_enabled.load(Ordering::Relaxed);
+        let token = self.mcp_token.lock().unwrap().clone();
+        let mut m = J::obj();
+        m.set("enabled", J::Bool(enabled));
+        m.set("running", J::Bool(enabled));
+        m.set("token", J::S(token.clone()));
+        m.set(
+            "url",
+            J::S(format!("http://127.0.0.1:{}/mcp?k={}", self.port, token)),
+        );
+        m
+    }
+
+    fn settings_payload(&self) -> J {
+        let mut o = J::obj();
+        o.set("settings", self.settings.lock().unwrap().clone());
+        o.set("mcp", self.mcp_info());
+        o
     }
 
     fn state_json_from(st: &State) -> J {
@@ -599,6 +733,7 @@ impl Shared {
         o.set("ms", J::Num(st.ms as f64));
         o.set("hints", st.hints.clone());
         o.set("render", st.render.clone());
+        o.set("export", st.export.clone());
         if let Some(e) = &st.error {
             o.set("error", e.clone());
         }
@@ -625,7 +760,7 @@ fn now_ms() -> u64 {
 // ---------------------------------------------------------------------------
 // Script error excerpt (ports bob-live.py)
 
-fn excerpt(src: &str, message: &str) -> String {
+fn error_pos(message: &str) -> (usize, usize) {
     let mut n = 0usize;
     let mut col = 0usize;
     let bytes = message.as_bytes();
@@ -652,6 +787,11 @@ fn excerpt(src: &str, message: &str) -> String {
         }
         i += 1;
     }
+    (n, col)
+}
+
+fn excerpt(src: &str, message: &str) -> String {
+    let (n, col) = error_pos(message);
     if n == 0 {
         return String::new();
     }
@@ -726,11 +866,82 @@ fn is_value_char(c: char) -> bool {
     c != ',' && c != '(' && c != ')' && !c.is_whitespace()
 }
 
-fn hints(src: &str) -> J {
-    let src = strip_comments(src);
+/// True when the source uses `t` or `frame` as a bare identifier (not inside a string).
+fn animation_idents(src: &str) -> (bool, bool) {
     let chars: Vec<char> = src.chars().collect();
+    let mut i = 0usize;
+    let (mut uses_t, mut uses_frame) = (false, false);
+    while i < chars.len() {
+        let c = chars[i];
+        if c == '"' || c == '\'' {
+            let q = c;
+            i += 1;
+            while i < chars.len() && chars[i] != q {
+                if chars[i] == '\\' && i + 1 < chars.len() {
+                    i += 1;
+                }
+                i += 1;
+            }
+            i += 1;
+            continue;
+        }
+        if c.is_ascii_alphabetic() || c == '_' {
+            let start = i;
+            while i < chars.len() && (chars[i].is_ascii_alphanumeric() || chars[i] == '_') {
+                i += 1;
+            }
+            let word: String = chars[start..i].iter().collect();
+            if word == "t" {
+                uses_t = true;
+            } else if word == "frame" {
+                uses_frame = true;
+            }
+            continue;
+        }
+        i += 1;
+    }
+    (uses_t, uses_frame)
+}
+
+/// Top-level `name = ...` definitions with 1-based line and column, for jump-to-part.
+fn part_defs(src: &str) -> J {
+    let mut out = J::obj();
+    for (idx, line) in src.lines().enumerate() {
+        let bytes = line.as_bytes();
+        let mut i = 0usize;
+        while i < bytes.len() && (bytes[i] == b' ' || bytes[i] == b'\t') {
+            i += 1;
+        }
+        let start = i;
+        if i >= bytes.len() || !(bytes[i].is_ascii_alphabetic() || bytes[i] == b'_') {
+            continue;
+        }
+        while i < bytes.len() && (bytes[i].is_ascii_alphanumeric() || bytes[i] == b'_') {
+            i += 1;
+        }
+        let name = &line[start..i];
+        let mut j = i;
+        while j < bytes.len() && (bytes[j] == b' ' || bytes[j] == b'\t') {
+            j += 1;
+        }
+        if j >= bytes.len() || bytes[j] != b'=' || (j + 1 < bytes.len() && bytes[j + 1] == b'=') {
+            continue;
+        }
+        let mut d = J::obj();
+        d.set("line", J::Num((idx + 1) as f64));
+        d.set("col", J::Num((start + 1) as f64));
+        out.set(name, d);
+    }
+    out
+}
+
+fn hints(src: &str) -> J {
+    let raw_src = src;
+    let src = strip_comments(src);
+    let (uses_t, uses_frame) = animation_idents(&src);
     let mut out = J::obj();
     let mut i = 0usize;
+    let chars: Vec<char> = src.chars().collect();
 
     while i < chars.len() {
         let line_start = i == 0 || chars[i - 1] == '\n';
@@ -942,6 +1153,16 @@ fn hints(src: &str) -> J {
             if let Some(e) = num("exposure") {
                 out.set("exposure", J::Num(e.max(-10.0).min(10.0)));
             }
+            if let Some(n) = num("frames") {
+                if n.is_finite() && n >= 1.0 && n <= 10000.0 {
+                    out.set("frames", J::Num(n.trunc()));
+                }
+            }
+            if let Some(f) = num("fps") {
+                if f.is_finite() && f >= 1.0 && f <= 1000.0 {
+                    out.set("fps", J::Num(f.trunc()));
+                }
+            }
             if let Some(t) = args
                 .iter()
                 .find(|(k, _)| k == "tonemap")
@@ -967,6 +1188,10 @@ fn hints(src: &str) -> J {
             }
         }
     }
+    let frames = out.get("frames").and_then(|v| v.as_f64()).unwrap_or(1.0);
+    out.set("timed", J::Bool(uses_t || uses_frame));
+    out.set("animated", J::Bool(uses_t || uses_frame || frames > 1.0));
+    out.set("defs", part_defs(raw_src));
     out
 }
 
@@ -997,6 +1222,8 @@ fn kill_child(handle: &Arc<Mutex<Child>>) {
     }
 }
 
+type ProgressFn = Arc<dyn Fn(&str) + Send + Sync>;
+
 fn run_bob(
     shared: &Shared,
     argv: &[String],
@@ -1004,6 +1231,18 @@ fn run_bob(
     cwd: &Path,
     timeout_ms: u64,
     register: bool,
+) -> Result<RunOutcome, String> {
+    run_bob_inner(shared, argv, stdin_data, cwd, timeout_ms, register, None)
+}
+
+fn run_bob_inner(
+    shared: &Shared,
+    argv: &[String],
+    stdin_data: Option<&[u8]>,
+    cwd: &Path,
+    timeout_ms: u64,
+    register: bool,
+    progress: Option<ProgressFn>,
 ) -> Result<RunOutcome, String> {
     let exe = bob_exe();
     let mut cmd = std::process::Command::new(&exe);
@@ -1037,17 +1276,57 @@ fn run_bob(
             drop(w);
         })
     });
+    let out_progress = progress.clone();
     let out_thread = std::thread::spawn(move || {
-        let mut buf = Vec::new();
-        if let Some(mut p) = stdout_pipe {
-            let _ = p.read_to_end(&mut buf);
+        let mut buf: Vec<u8> = Vec::new();
+        if let Some(p) = stdout_pipe {
+            let mut reader = BufReader::new(p);
+            let mut raw = Vec::new();
+            if let Ok(n) = reader.read_until(b'\n', &mut raw) {
+                if n > 0 {
+                    buf.extend_from_slice(&raw);
+                    let text = String::from_utf8_lossy(&raw);
+                    let line = text.trim_end_matches(&['\r', '\n'][..]);
+                    if let Some(cb) = &out_progress {
+                        if !line.is_empty() {
+                            cb(line);
+                        }
+                    }
+                }
+            }
+            loop {
+                raw.clear();
+                match reader.read_until(b'\n', &mut raw) {
+                    Ok(0) | Err(_) => break,
+                    Ok(_) => {
+                        buf.extend_from_slice(&raw);
+                        let text = String::from_utf8_lossy(&raw);
+                        let line = text.trim_end_matches(&['\r', '\n'][..]);
+                        if let Some(cb) = &out_progress {
+                            if !line.is_empty() {
+                                cb(line);
+                            }
+                        }
+                    }
+                }
+            }
         }
         buf
     });
+    let err_progress = progress.clone();
     let err_thread = std::thread::spawn(move || {
         let mut buf = String::new();
-        if let Some(mut p) = stderr_pipe {
-            let _ = p.read_to_string(&mut buf);
+        if let Some(p) = stderr_pipe {
+            let reader = BufReader::new(p);
+            for line in reader.lines().flatten() {
+                if let Some(cb) = &err_progress {
+                    if !line.trim().is_empty() {
+                        cb(&line);
+                    }
+                }
+                buf.push_str(&line);
+                buf.push('\n');
+            }
         }
         buf
     });
@@ -1107,6 +1386,13 @@ fn error_obj(message: &str, source: &str) -> J {
     let mut o = J::obj();
     o.set("message", J::S(message.to_string()));
     o.set("source", J::S(source.to_string()));
+    let (line, col) = error_pos(message);
+    if line > 0 {
+        o.set("line", J::Num(line as f64));
+        if col > 0 {
+            o.set("col", J::Num(col as f64));
+        }
+    }
     o
 }
 
@@ -1257,6 +1543,119 @@ fn set_render_state(shared: &Arc<Shared>, r: J) {
     shared.put(|st| st.render = r);
 }
 
+fn fmt_num(x: f64) -> String {
+    if (x - x.round()).abs() < 1e-9 {
+        format!("{}", x.round() as i64)
+    } else {
+        let s = format!("{:.6}", x);
+        s.trim_end_matches('0').trim_end_matches('.').to_string()
+    }
+}
+
+/// Prefix injected before a script to pin Bob's time builtins (t, frame, frames, fps).
+fn time_prefix(ask: &J, script: &str) -> Result<String, String> {
+    let has_time = ask.get("time").is_some();
+    let has_frame = ask.get("frame").is_some();
+    if !has_time && !has_frame {
+        return Ok(String::new());
+    }
+    let time_val = if has_time {
+        Some(finite_num(ask.get("time").unwrap()).ok_or("time must be a finite number")?)
+    } else {
+        None
+    };
+    let frame_val = if has_frame {
+        Some(finite_num(ask.get("frame").unwrap()).ok_or("frame must be a finite number")?)
+    } else {
+        None
+    };
+    let h = hints(script);
+    let fps = ask
+        .get("fps")
+        .and_then(finite_num)
+        .or_else(|| h.get("fps").and_then(|v| v.as_f64()))
+        .unwrap_or(24.0)
+        .clamp(1.0, 1000.0);
+    let frames_in = ask
+        .get("frames")
+        .and_then(finite_num)
+        .or_else(|| h.get("frames").and_then(|v| v.as_f64()));
+    let time = match time_val {
+        Some(t) => t,
+        None => frame_val.unwrap_or(0.0) / fps,
+    };
+    let frame = match frame_val {
+        Some(f) => f,
+        None => time * fps,
+    };
+    if !time.is_finite() || time < 0.0 || time > 100_000.0 {
+        return Err("time must be between 0 and 100000 seconds".into());
+    }
+    if !frame.is_finite() || frame < 0.0 || frame > 1_000_000.0 {
+        return Err("frame must be between 0 and 1000000".into());
+    }
+    let frames = frames_in
+        .filter(|x| x.is_finite() && *x >= 1.0 && *x <= 10000.0)
+        .unwrap_or_else(|| (frame.floor() + 1.0).max(1.0));
+    Ok(format!(
+        "t = {}\nframe = {}\nframes = {}\nfps = {}\n",
+        fmt_num(time),
+        fmt_num(frame),
+        fmt_num(frames),
+        fmt_num(fps)
+    ))
+}
+
+/// Appends camera(at, look, fov) overriding the script's camera with the viewer's camera.
+fn camera_override(v: &J) -> Result<String, String> {
+    let at = v
+        .get("at")
+        .and_then(|x| x.as_arr())
+        .ok_or("at must be three numbers")?;
+    let look = v
+        .get("look")
+        .and_then(|x| x.as_arr())
+        .ok_or("look must be three numbers")?;
+    let fov = v.get("fov").and_then(finite_num).ok_or("fov must be a number")?;
+    let fov = fov.min(170.0).max(1.0);
+    let f3 = |a: &[J]| -> Result<String, String> {
+        if a.len() != 3 {
+            return Err("expected three numbers".into());
+        }
+        let mut out = Vec::new();
+        for x in a {
+            let n = finite_num(x).ok_or("expected finite numbers")?;
+            out.push(format!("{:.9}", n));
+        }
+        Ok(out.join(", "))
+    };
+    Ok(format!(
+        "\ncamera(({}), ({}), fov={:.9}, aperture=0, ortho=false)\n",
+        f3(at)?,
+        f3(look)?,
+        fov
+    ))
+}
+
+fn render_active(shared: &Shared, id: u64) -> bool {
+    let st = shared.st.lock().unwrap();
+    st.render.get("id").and_then(|v| v.as_f64()) == Some(id as f64)
+        && st.render.str_of("status") == Some("busy")
+}
+
+fn set_render_progress(shared: &Shared, id: u64, phase: &str, pct: f64, text: &str) {
+    shared.put(|st| {
+        if st.render.get("id").and_then(|v| v.as_f64()) == Some(id as f64)
+            && st.render.str_of("status") == Some("busy")
+        {
+            let cur = st.render.get("pct").and_then(|v| v.as_f64()).unwrap_or(0.0);
+            st.render.set("pct", J::Num(pct.max(cur).round()));
+            st.render.set("phase", J::S(phase.to_string()));
+            st.render.set("text", J::S(text.to_string()));
+        }
+    });
+}
+
 fn start_render(shared: &Arc<Shared>, ask: &J) -> Result<(), String> {
     let aspect = match ask.get("aspect") {
         Some(v) => finite_num(v).ok_or("aspect must be a number")?,
@@ -1264,40 +1663,18 @@ fn start_render(shared: &Arc<Shared>, ask: &J) -> Result<(), String> {
     };
     let aspect = aspect.min(2.5).max(0.4);
     let fine = ask.get("fine").and_then(|v| v.as_bool()).unwrap_or(false);
+    let spp_req = match ask.get("spp") {
+        Some(v) => Some(whole_number(v, "spp", 1, 65536)?),
+        None => None,
+    };
+    let spp = spp_req.or(if fine { Some(64) } else { None });
+    let hi = fine || spp.unwrap_or(0) >= 48;
     let (extra, view) = match ask.get("view") {
-        Some(v) => {
-            let at = v.get("at").and_then(|x| x.as_arr()).ok_or("at must be three numbers")?;
-            let look = v
-                .get("look")
-                .and_then(|x| x.as_arr())
-                .ok_or("look must be three numbers")?;
-            let fov = v.get("fov").and_then(finite_num).ok_or("fov must be a number")?;
-            let fov = fov.min(170.0).max(1.0);
-            let f3 = |a: &[J]| -> Result<String, String> {
-                if a.len() != 3 {
-                    return Err("expected three numbers".into());
-                }
-                let mut out = Vec::new();
-                for x in a {
-                    let n = finite_num(x).ok_or("expected finite numbers")?;
-                    out.push(format!("{:.9}", n));
-                }
-                Ok(out.join(", "))
-            };
-            (
-                format!(
-                    "\ncamera(({}), ({}), fov={:.9}, aperture=0, ortho=false)\n",
-                    f3(at)?,
-                    f3(look)?,
-                    fov
-                ),
-                true,
-            )
-        }
+        Some(v) => (camera_override(v)?, true),
         None => (String::new(), false),
     };
 
-    let long: usize = if fine { 1100 } else { 560 };
+    let long: usize = if hi { 1100 } else { 560 };
     let (w, h) = if aspect >= 1.0 {
         (long, (long as f64 / aspect).round() as usize)
     } else {
@@ -1308,30 +1685,95 @@ fn start_render(shared: &Arc<Shared>, ask: &J) -> Result<(), String> {
     if script.trim().is_empty() {
         return Err("there is no model yet".into());
     }
+    let tprefix = time_prefix(ask, &script)?;
     let what = format!(
-        "{}, {} x {}",
+        "{}, {} x {}{}{}",
         if view { "this view" } else { "the script's camera" },
         w,
-        h
+        h,
+        if hi { "" } else { ", preview" },
+        if tprefix.is_empty() {
+            String::new()
+        } else {
+            match ask.get("time").and_then(|v| v.as_f64()) {
+                Some(t) => format!(", {:.2} s", t),
+                None => String::new(),
+            }
+        }
     );
 
-    let (old_n, cur_rev) = {
-        let st = shared.st.lock().unwrap();
-        let mut r = if matches!(st.render, J::O(_)) {
-            st.render.clone()
-        } else {
-            J::obj()
-        };
-        r.set("status", J::S("busy".into()));
-        let n = st.render.get("n").and_then(|v| v.as_f64()).unwrap_or(0.0);
-        drop(st);
-        set_render_state(shared, r);
-        (n, shared.st.lock().unwrap().rev)
+    let id = shared.out_count.fetch_add(1, Ordering::Relaxed) + 1;
+    let mut old_n = 0.0;
+    let mut cur_rev = 0u64;
+    let start_text = match spp {
+        Some(s) => format!("Preparing {}×{} render at {} spp…", w, h, s),
+        None => format!("Preparing {}×{} render…", w, h),
     };
+    shared.put(|st| {
+        old_n = st.render.get("n").and_then(|v| v.as_f64()).unwrap_or(0.0);
+        cur_rev = st.rev;
+        let mut r = J::obj();
+        r.set("status", J::S("busy".into()));
+        r.set("id", J::Num(id as f64));
+        r.set("n", J::Num(old_n));
+        r.set("rev", J::Num(cur_rev as f64));
+        r.set("what", J::S(what.clone()));
+        r.set("view", J::Bool(view));
+        r.set("pct", J::Num(2.0));
+        r.set("phase", J::S("prepare".into()));
+        r.set("text", J::S(start_text));
+        r.set("width", J::Num(w as f64));
+        r.set("height", J::Num(h as f64));
+        if let Some(s) = spp {
+            r.set("spp", J::Num(s as f64));
+        }
+        st.render = r;
+    });
 
     let shared2 = shared.clone();
     std::thread::spawn(move || {
         let t0 = Instant::now();
+        let done = Arc::new(AtomicBool::new(false));
+        {
+            let d2 = done.clone();
+            let sh_tick = shared2.clone();
+            let hi_flag = hi;
+            let spp_n = spp;
+            std::thread::spawn(move || {
+                while !d2.load(Ordering::Relaxed) {
+                    std::thread::sleep(Duration::from_millis(160));
+                    if d2.load(Ordering::Relaxed) {
+                        break;
+                    }
+                    if !render_active(&sh_tick, id) {
+                        break;
+                    }
+                    let el = t0.elapsed().as_secs_f64() * 1000.0;
+                    let expected = if hi_flag { 16000.0 } else { 2600.0 };
+                    let pct = (3.0 + 87.0 * (1.0 - (-el / expected).exp())).min(90.0);
+                    let (phase, text) = if el < 320.0 {
+                        ("prepare".to_string(), "Building geometry and lights…".to_string())
+                    } else if hi_flag {
+                        (
+                            "trace".to_string(),
+                            match spp_n {
+                                Some(s) => format!("Path tracing {}×{} at {} spp…", w, h, s),
+                                None => format!("Path tracing {}×{}…", w, h),
+                            },
+                        )
+                    } else {
+                        (
+                            "render".to_string(),
+                            match spp_n {
+                                Some(s) => format!("Rendering {}×{} preview at {} spp…", w, h, s),
+                                None => format!("Rendering {}×{} preview…", w, h),
+                            },
+                        )
+                    };
+                    set_render_progress(&sh_tick, id, &phase, pct, &text);
+                }
+            });
+        }
         let png_path = next_out(&shared2, "png");
         let mut argv = vec![
             "eval".to_string(),
@@ -1342,30 +1784,67 @@ fn start_render(shared: &Arc<Shared>, ask: &J) -> Result<(), String> {
             "--size".to_string(),
             format!("{}x{}", w, h),
         ];
-        if fine {
+        if let Some(s) = spp {
             argv.push("--spp".to_string());
-            argv.push("64".to_string());
+            argv.push(s.to_string());
         }
         argv.push("--render".to_string());
         argv.push(png_path.to_string_lossy().into_owned());
         argv.push("-".to_string());
-        let stdin = format!("{}{}", script, extra);
-        let result = run_bob(&shared2, &argv, Some(stdin.as_bytes()), &shared2.work, 900_000, false);
+        let stdin = format!("{}{}{}", tprefix, script, extra);
+        let sh_prog = shared2.clone();
+        let progress: Option<ProgressFn> = Some(Arc::new(move |line: &str| {
+            let l = line.trim();
+            if l.starts_with("render ") {
+                set_render_progress(&sh_prog, id, "encode", 94.0, "Denoising and encoding PNG…");
+            } else if l.starts_with("wrote ") {
+                set_render_progress(&sh_prog, id, "encode", 98.0, "Writing rendered image…");
+            }
+        }));
+        let result = run_bob_inner(
+            &shared2,
+            &argv,
+            Some(stdin.as_bytes()),
+            &shared2.work,
+            900_000,
+            false,
+            progress,
+        );
+        done.store(true, Ordering::Relaxed);
         let ms = t0.elapsed().as_millis() as u64;
         match result {
             Ok(out) if out.code == 0 => {
                 let picture = std::fs::read(&png_path).unwrap_or_default();
                 let _ = std::fs::remove_file(&png_path);
-                shared2.put(|st| {
-                    st.picture = picture;
-                    let mut r = J::obj();
-                    r.set("status", J::S("ok".into()));
-                    r.set("n", J::Num(old_n + 1.0));
-                    r.set("rev", J::Num(cur_rev as f64));
-                    r.set("what", J::S(what));
-                    r.set("ms", J::Num(ms as f64));
-                    st.render = r;
-                });
+                if picture.is_empty() {
+                    shared2.put(|st| {
+                        let mut r = J::obj();
+                        r.set("status", J::S("error".into()));
+                        r.set("id", J::Num(id as f64));
+                        r.set("error", J::S("bob did not write a rendered image".into()));
+                        r.set("text", J::S("Render failed: no image was written.".into()));
+                        r.set("pct", J::Num(0.0));
+                        st.render = r;
+                    });
+                } else {
+                    shared2.put(|st| {
+                        st.picture = picture;
+                        let mut r = J::obj();
+                        r.set("status", J::S("ok".into()));
+                        r.set("id", J::Num(id as f64));
+                        r.set("n", J::Num(old_n + 1.0));
+                        r.set("rev", J::Num(cur_rev as f64));
+                        r.set("what", J::S(what));
+                        r.set("ms", J::Num(ms as f64));
+                        r.set("pct", J::Num(100.0));
+                        r.set("phase", J::S("done".into()));
+                        r.set("text", J::S("Render ready.".into()));
+                        if let Some(s) = spp {
+                            r.set("spp", J::Num(s as f64));
+                        }
+                        st.render = r;
+                    });
+                }
             }
             Ok(out) => {
                 let _ = std::fs::remove_file(&png_path);
@@ -1387,7 +1866,10 @@ fn start_render(shared: &Arc<Shared>, ask: &J) -> Result<(), String> {
                 shared2.put(|st| {
                     let mut r = J::obj();
                     r.set("status", J::S("error".into()));
-                    r.set("error", J::S(msg));
+                    r.set("id", J::Num(id as f64));
+                    r.set("error", J::S(msg.clone()));
+                    r.set("text", J::S(format!("Render failed: {}", msg)));
+                    r.set("pct", J::Num(0.0));
                     st.render = r;
                 });
             }
@@ -1395,13 +1877,484 @@ fn start_render(shared: &Arc<Shared>, ask: &J) -> Result<(), String> {
                 shared2.put(|st| {
                     let mut r = J::obj();
                     r.set("status", J::S("error".into()));
-                    r.set("error", J::S(e));
+                    r.set("id", J::Num(id as f64));
+                    r.set("error", J::S(e.clone()));
+                    r.set("text", J::S(format!("Render failed: {}", e)));
+                    r.set("pct", J::Num(0.0));
                     st.render = r;
                 });
             }
         }
     });
     Ok(())
+}
+
+// ---------------------------------------------------------------------------
+// One-shot exports for the in-app Export sheet
+
+struct ExportData {
+    bytes: Vec<u8>,
+    ctype: &'static str,
+    filename: &'static str,
+}
+
+fn whole_number(v: &J, name: &str, min: i64, max: i64) -> Result<i64, String> {
+    let n = v
+        .as_f64()
+        .ok_or_else(|| format!("{} must be a whole number", name))?;
+    if !n.is_finite() || n != n.trunc() || n < min as f64 || n > max as f64 {
+        return Err(format!(
+            "{} must be a whole number from {} to {}",
+            name, min, max
+        ));
+    }
+    Ok(n as i64)
+}
+
+fn parse_size(v: &str) -> Result<String, String> {
+    let s = v.trim();
+    let (ws, hs) = s.split_once('x').ok_or("size must look like 720x520")?;
+    let parse = |p: &str| -> Option<u32> {
+        if p.is_empty() || p.len() > 5 || !p.chars().all(|c| c.is_ascii_digit()) {
+            return None;
+        }
+        p.parse().ok()
+    };
+    let w = parse(ws).ok_or("size must look like 720x520")?;
+    let h = parse(hs).ok_or("size must look like 720x520")?;
+    if w == 0 || h == 0 || w > 8192 || h > 4096 {
+        return Err("size must be up to 8192x4096".into());
+    }
+    Ok(format!("{}x{}", w, h))
+}
+
+fn export_failure(out: &RunOutcome, text: &str) -> Option<String> {
+    let rep = parse_json(text.trim()).ok();
+    let ok = rep
+        .as_ref()
+        .and_then(|r| r.get("ok"))
+        .and_then(|v| v.as_bool());
+    if out.code == 0 && ok == Some(true) {
+        return None;
+    }
+    if out.code == 0 && rep.is_none() && out.stderr.trim().is_empty() {
+        // Human-readable Bob output from a successful picture export.
+        let e = out.stderr.trim();
+        if e.is_empty() {
+            return None;
+        }
+    }
+    let msg = rep
+        .as_ref()
+        .and_then(|r| r.get("error"))
+        .and_then(|e| e.as_str())
+        .map(|s| s.to_string())
+        .unwrap_or_else(|| {
+            let e = out.stderr.trim();
+            let e = e.strip_prefix("error: ").unwrap_or(e);
+            if e.is_empty() {
+                let tail = out
+                    .stdout
+                    .iter()
+                    .rev()
+                    .take(400)
+                    .copied()
+                    .collect::<Vec<u8>>();
+                let tail = String::from_utf8_lossy(&tail);
+                let tail = tail.trim();
+                if out.code == 0 && !tail.is_empty() {
+                    String::new()
+                } else if !tail.is_empty() {
+                    tail.lines().last().unwrap_or("").to_string()
+                } else {
+                    format!("bob stopped (exit code {})", out.code)
+                }
+            } else {
+                e.to_string()
+            }
+        });
+    if msg.is_empty() {
+        None
+    } else {
+        Some(msg)
+    }
+}
+
+fn set_export_progress(shared: &Arc<Shared>, id: u64, status: &str, pct: f64, text: String, fmt: &str) {
+    shared.put(|st| {
+        let same_active = st.export.get("id").and_then(|v| v.as_f64()) == Some(id as f64)
+            && st.export.str_of("status") == Some("busy")
+            && status == "busy";
+        let prev = if same_active {
+            st.export.get("pct").and_then(|v| v.as_f64()).unwrap_or(0.0)
+        } else {
+            0.0
+        };
+        let p = if status == "busy" { pct.max(prev) } else { pct };
+        let mut o = J::obj();
+        o.set("id", J::Num(id as f64));
+        o.set("status", J::S(status.to_string()));
+        o.set("pct", J::Num(p.round().clamp(0.0, 100.0)));
+        o.set("text", J::S(text));
+        o.set("format", J::S(fmt.to_string()));
+        st.export = o;
+    });
+}
+
+fn export_progress_active(shared: &Shared, id: u64) -> bool {
+    let st = shared.st.lock().unwrap();
+    st.export.get("id").and_then(|v| v.as_f64()) == Some(id as f64)
+        && st.export.str_of("status") == Some("busy")
+}
+
+fn parse_frame_line(line: &str) -> Option<(u32, u32)> {
+    let rest = line.trim().strip_prefix("frame ")?;
+    let (a, b) = rest.split_once('/')?;
+    let k: u32 = a.trim().parse().ok()?;
+    let n: u32 = b.split_whitespace().next()?.parse().ok()?;
+    if n == 0 {
+        return None;
+    }
+    Some((k, n))
+}
+
+fn base64_encode(data: &[u8]) -> String {
+    const T: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    let mut out = String::with_capacity((data.len() + 2) / 3 * 4);
+    for chunk in data.chunks(3) {
+        let b0 = chunk[0] as u32;
+        let b1 = *chunk.get(1).unwrap_or(&0) as u32;
+        let b2 = *chunk.get(2).unwrap_or(&0) as u32;
+        let n = (b0 << 16) | (b1 << 8) | b2;
+        out.push(T[((n >> 18) & 63) as usize] as char);
+        out.push(T[((n >> 12) & 63) as usize] as char);
+        out.push(if chunk.len() > 1 { T[((n >> 6) & 63) as usize] as char } else { '=' });
+        out.push(if chunk.len() > 2 { T[(n & 63) as usize] as char } else { '=' });
+    }
+    out
+}
+
+/// One self-contained HTML page: the viewer, the GLB model, and no network access.
+fn export_html_page(shared: &Arc<Shared>, script: &str, id: u64) -> Result<Vec<u8>, String> {
+    set_export_progress(
+        shared,
+        id,
+        "busy",
+        12.0,
+        "Building the 3D model for the HTML viewer…".into(),
+        "html",
+    );
+    let tmp = next_out(shared, "glb");
+    let tmp_s = tmp.to_string_lossy().into_owned();
+    let argv = vec![
+        "eval".to_string(),
+        "--json".to_string(),
+        "--scene".to_string(),
+        "--out".to_string(),
+        tmp_s,
+        "-".to_string(),
+    ];
+    let out = match run_bob(shared, &argv, Some(script.as_bytes()), &shared.work, 120_000, false) {
+        Ok(o) => o,
+        Err(e) => {
+            let _ = std::fs::remove_file(&tmp);
+            return Err(e);
+        }
+    };
+    let text = String::from_utf8_lossy(&out.stdout).into_owned();
+    if let Some(msg) = export_failure(&out, &text) {
+        let _ = std::fs::remove_file(&tmp);
+        return Err(msg);
+    }
+    let glb = match std::fs::read(&tmp) {
+        Ok(b) => b,
+        Err(e) => {
+            let _ = std::fs::remove_file(&tmp);
+            return Err(format!("cannot read the HTML viewer model: {}", e));
+        }
+    };
+    let _ = std::fs::remove_file(&tmp);
+    if glb.is_empty() {
+        return Err("bob wrote an empty model".into());
+    }
+    set_export_progress(
+        shared,
+        id,
+        "busy",
+        86.0,
+        "Packing the standalone HTML viewer…".into(),
+        "html",
+    );
+    let parts = parse_json(text.trim())
+        .ok()
+        .and_then(|r| r.get("parts").cloned())
+        .unwrap_or_else(|| J::obj());
+    let mut st = J::obj();
+    st.set("name", J::S("scene.pipe".into()));
+    st.set("status", J::S("ok".into()));
+    st.set("error", J::Null);
+    st.set("rev", J::Num(0.0));
+    st.set("parts", parts);
+    st.set("warnings", J::A(Vec::new()));
+    st.set("hints", hints(script));
+    let mut data = J::obj();
+    data.set("state", st);
+    data.set("model", J::S(base64_encode(&glb)));
+    data.set("gz", J::Bool(false));
+    data.set("picture", J::Null);
+    // "<" is written as an escape so no script text can end the data element early.
+    let json = data.to_json().replace('<', "\\u003c");
+    let head = "<meta charset=\"utf-8\">\n<meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; base-uri 'none'; form-action 'none'\">";
+    let page = VIEW_HTML.replacen("<meta charset=\"utf-8\">", head, 1);
+    let inject = format!(
+        "<script type=\"application/json\" id=\"saved\">{}</script>\n<script>",
+        json
+    );
+    let page = page.replacen("<script>", &inject, 1);
+    Ok(page.into_bytes())
+}
+
+fn export_media(shared: &Arc<Shared>, ask: &J) -> Result<ExportData, String> {
+    let _guard = shared.export_lock.lock().unwrap();
+    let fmt = ask
+        .str_of("format")
+        .ok_or("missing format")?
+        .trim()
+        .trim_start_matches('.')
+        .to_ascii_lowercase();
+    let &(ext, ctype, filename) = EXPORT_FORMATS
+        .iter()
+        .find(|(f, _, _)| *f == fmt)
+        .ok_or_else(|| {
+            format!(
+                "format must be one of {}",
+                EXPORT_FORMATS
+                    .iter()
+                    .map(|(f, _, _)| *f)
+                    .collect::<Vec<_>>()
+                    .join(", ")
+            )
+        })?;
+    let script = match ask.str_of("script") {
+        Some(s) if !s.trim().is_empty() => s.to_string(),
+        _ => read_scene(shared)?,
+    };
+    if script.trim().is_empty() {
+        return Err("there is no script to export".into());
+    }
+
+    let id = shared.out_count.fetch_add(1, Ordering::Relaxed) + 1;
+    let label = ext.to_uppercase();
+    let tmp = next_out(shared, ext);
+    if ext == "html" {
+        return match export_html_page(shared, &script, id) {
+            Ok(page) => {
+                set_export_progress(shared, id, "ok", 100.0, "HTML viewer ready.".into(), "html");
+                Ok(ExportData { bytes: page, ctype, filename })
+            }
+            Err(e) => {
+                set_export_progress(shared, id, "error", 0.0, format!("HTML viewer failed: {}", e), "html");
+                Err(e)
+            }
+        };
+    }
+    let is_picture = PICTURE_EXTS.contains(&ext);
+    let tprefix = time_prefix(ask, &script)?;
+    let done = Arc::new(AtomicBool::new(false));
+    let est_size = ask
+        .str_of("size")
+        .and_then(|s| s.split_once('x'))
+        .and_then(|(a, b)| Some((a.trim().parse::<f64>().ok()?, b.trim().parse::<f64>().ok()?)));
+    let (est_w, est_h) = est_size.unwrap_or((960.0, 540.0));
+    let est_spp = ask.get("spp").and_then(|v| v.as_f64()).unwrap_or(16.0).max(1.0);
+    let est_fast = ask.get("fast").and_then(|v| v.as_bool()).unwrap_or(false);
+    let kind_text = match ext {
+        "gif" => "GIF animation",
+        "y4m" => "Y4M video",
+        "png" => "PNG image",
+        "glb" => "GLB model",
+        "stl" => "STL mesh",
+        "obj" => "OBJ mesh",
+        "3mf" => "3MF model",
+        _ => "file",
+    };
+    let expected_ms = if is_picture {
+        (est_w * est_h * est_spp / 18_000.0 * if est_fast { 0.35 } else { 1.0 }).clamp(700.0, 240_000.0)
+    } else {
+        1400.0
+    };
+    let size_desc = est_size
+        .map(|(w, h)| format!(" ({}×{}, {} spp)", w as u32, h as u32, est_spp as u32))
+        .unwrap_or_default();
+    let (argv, timeout_ms) = if !is_picture {
+        (
+            vec![
+                "eval".to_string(),
+                "--json".to_string(),
+                "--out".to_string(),
+                tmp.to_string_lossy().into_owned(),
+                "-".to_string(),
+            ],
+            120_000,
+        )
+    } else {
+        let mut argv = vec![
+            "eval".to_string(),
+            "--render".to_string(),
+            tmp.to_string_lossy().into_owned(),
+        ];
+        if let Some(size) = ask.str_of("size") {
+            argv.push("--size".into());
+            argv.push(parse_size(size)?);
+        }
+        if let Some(spp) = ask.get("spp") {
+            argv.push("--spp".into());
+            argv.push(whole_number(spp, "spp", 1, 65536)?.to_string());
+        }
+        let frames = match ask.get("frames") {
+            Some(v) => Some(whole_number(v, "frames", 1, 10000)?),
+            None => None,
+        };
+        if ext == "png" {
+            if frames.unwrap_or(1) > 1 {
+                return Err("PNG export is a single image; use GIF or Y4M for animation".into());
+            }
+            // A PNG export is always one picture, even if the script renders a clip.
+            argv.push("--frames".into());
+            argv.push("1".into());
+        } else if let Some(n) = frames {
+            argv.push("--frames".into());
+            argv.push(n.to_string());
+        }
+        if let Some(fps) = ask.get("fps") {
+            argv.push("--fps".into());
+            argv.push(whole_number(fps, "fps", 1, 1000)?.to_string());
+        }
+        if ask.get("fast").and_then(|v| v.as_bool()) == Some(true) {
+            argv.push("--fast".into());
+        }
+        argv.push("-".into());
+        (argv, 900_000)
+    };
+    let extra = match ask.get("view") {
+        Some(v) if is_picture => camera_override(v)?,
+        _ => String::new(),
+    };
+    let stdin = format!("{}{}{}", tprefix, script, extra);
+
+    let start_text = if is_picture {
+        format!("Rendering {}{}…", kind_text, size_desc)
+    } else {
+        format!("Building {} geometry…", label)
+    };
+    set_export_progress(shared, id, "busy", if is_picture { 5.0 } else { 10.0 }, start_text, ext);
+    {
+        let d2 = done.clone();
+        let sh = shared.clone();
+        let kind = kind_text.to_string();
+        let lb = label.clone();
+        let fmt = ext.to_string();
+        let is_pic = is_picture;
+        let multi = ext != "png";
+        std::thread::spawn(move || {
+            let t0 = Instant::now();
+            while !d2.load(Ordering::Relaxed) {
+                std::thread::sleep(Duration::from_millis(150));
+                if d2.load(Ordering::Relaxed) {
+                    break;
+                }
+                if !export_progress_active(&sh, id) {
+                    break;
+                }
+                let el = t0.elapsed().as_secs_f64() * 1000.0;
+                let frac = 1.0 - (-el / expected_ms).exp();
+                let (base, span) = if is_pic { (5.0, 83.0) } else { (10.0, 76.0) };
+                let pct = base + span * frac;
+                let text = if is_pic {
+                    if el < 260.0 {
+                        format!("Preparing {} render…", kind)
+                    } else if multi {
+                        format!("Rendering {}…", kind)
+                    } else {
+                        format!("Rendering {}{}…", kind, size_desc)
+                    }
+                } else if frac < 0.55 {
+                    format!("Building {} geometry…", lb)
+                } else {
+                    format!("Writing {} file…", lb)
+                };
+                set_export_progress(&sh, id, "busy", pct, text, &fmt);
+            }
+        });
+    }
+    let progress: Option<ProgressFn> = if is_picture {
+        let sh = shared.clone();
+        let lb = label.clone();
+        Some(Arc::new(move |line: &str| {
+            let line = line.trim();
+            if let Some((k, n)) = parse_frame_line(line) {
+                let pct = 8.0 + 84.0 * (k as f64 / n as f64);
+                let text = if k >= n {
+                    format!("Encoding {}…", lb)
+                } else {
+                    format!("Rendering {} frame {} of {}…", lb, k, n)
+                };
+                set_export_progress(&sh, id, "busy", pct, text, &lb.to_lowercase());
+            } else if line.starts_with("render ") {
+                set_export_progress(&sh, id, "busy", 95.0, format!("Encoding {}…", lb), &lb.to_lowercase());
+            } else if line.starts_with("wrote ") {
+                set_export_progress(&sh, id, "busy", 99.0, format!("Saving {}…", lb), &lb.to_lowercase());
+            }
+        }))
+    } else {
+        None
+    };
+
+    let result = run_bob_inner(
+        shared,
+        &argv,
+        Some(stdin.as_bytes()),
+        &shared.work,
+        timeout_ms,
+        false,
+        progress,
+    );
+    done.store(true, Ordering::Relaxed);
+    let out = match result {
+        Ok(o) => o,
+        Err(e) => {
+            let _ = std::fs::remove_file(&tmp);
+            set_export_progress(shared, id, "error", 0.0, format!("{} failed: {}", kind_text, e), ext);
+            return Err(e);
+        }
+    };
+    let text = String::from_utf8_lossy(&out.stdout).into_owned();
+    if let Some(msg) = export_failure(&out, &text) {
+        let _ = std::fs::remove_file(&tmp);
+        set_export_progress(shared, id, "error", 0.0, format!("{} failed: {}", kind_text, msg), ext);
+        return Err(msg);
+    }
+    let bytes = match std::fs::read(&tmp) {
+        Ok(b) => b,
+        Err(e) => {
+            let _ = std::fs::remove_file(&tmp);
+            let msg = format!("cannot read exported {}: {}", ext, e);
+            set_export_progress(shared, id, "error", 0.0, format!("{} failed: {}", kind_text, msg), ext);
+            return Err(msg);
+        }
+    };
+    let _ = std::fs::remove_file(&tmp);
+    if bytes.is_empty() {
+        let e = format!("bob wrote an empty {} file", ext);
+        set_export_progress(shared, id, "error", 0.0, format!("{} failed: {}", kind_text, e), ext);
+        return Err(e);
+    }
+    set_export_progress(shared, id, "ok", 100.0, format!("{} ready.", kind_text), ext);
+    Ok(ExportData {
+        bytes,
+        ctype,
+        filename,
+    })
 }
 
 // ---------------------------------------------------------------------------
@@ -2464,8 +3417,22 @@ fn check_auth(shared: &Shared, req: &Req) -> Option<u16> {
         .authorization
         .as_deref()
         .and_then(|a| a.strip_prefix("Bearer ").or_else(|| a.strip_prefix("bearer ")));
-    let key_ok = query_key.map_or(false, |k| constant_eq(k, &shared.key))
-        || bearer_key.map_or(false, |k| constant_eq(k, &shared.key));
+    let is_mcp = req.path == "/mcp";
+    let key_ok = {
+        let session = shared.key.lock().unwrap();
+        let token = shared.mcp_token.lock().unwrap();
+        let rotated = shared.mcp_rotated.load(Ordering::Relaxed);
+        let matches = |cand: &str| -> bool {
+            if is_mcp && rotated {
+                constant_eq(cand, &token)
+            } else if is_mcp {
+                constant_eq(cand, &session) || constant_eq(cand, &token)
+            } else {
+                constant_eq(cand, &session)
+            }
+        };
+        query_key.map_or(false, |k| matches(k)) || bearer_key.map_or(false, |k| matches(k))
+    };
     if !key_ok {
         return Some(403);
     }
@@ -2544,19 +3511,178 @@ fn route(shared: &Arc<Shared>, req: &Req, stream: &mut TcpStream) -> std::io::Re
         ("GET", "/state") | ("HEAD", "/state") => {
             let body = {
                 let st = shared.st.lock().unwrap();
-                Shared::state_json_from(&st).to_json()
+                shared.state_json(&st).to_json()
             };
             write_response(stream, 200, "application/json", body.as_bytes(), &[], req.keep_alive, head_only)
         }
-        ("GET", "/model.glb") => {
-            let model = {
-                let st = shared.st.lock().unwrap();
-                st.model.clone()
+        ("GET", "/settings") | ("HEAD", "/settings") => {
+            let body = shared.settings_payload().to_json();
+            write_response(stream, 200, "application/json", body.as_bytes(), &[], req.keep_alive, head_only)
+        }
+        ("POST", "/settings") => {
+            let body = String::from_utf8_lossy(&req.body).into_owned();
+            match parse_json(&body) {
+                Ok(patch) => {
+                    let merged = {
+                        let mut cur = shared.settings.lock().unwrap();
+                        let merged = merge_settings(&cur, &patch);
+                        *cur = merged.clone();
+                        save_settings(&shared.settings_path, &merged);
+                        merged
+                    };
+                    let enabled = merged.get("mcpEnabled").and_then(|v| v.as_bool()).unwrap_or(true);
+                    shared.mcp_enabled.store(enabled, Ordering::Relaxed);
+                    shared.put(|_| {});
+                    let body = shared.settings_payload().to_json();
+                    write_response(stream, 200, "application/json", body.as_bytes(), &[], req.keep_alive, false)
+                }
+                Err(e) => write_response(
+                    stream,
+                    400,
+                    "text/plain; charset=utf-8",
+                    format!("{}\n", e).as_bytes(),
+                    &[],
+                    req.keep_alive,
+                    false,
+                ),
+            }
+        }
+        ("POST", "/mcp/regenerate") => {
+            let token = random_key();
+            {
+                let mut t = shared.mcp_token.lock().unwrap();
+                *t = token;
+            }
+            shared.mcp_rotated.store(true, Ordering::Relaxed);
+            let mut o = J::obj();
+            o.set("mcp", shared.mcp_info());
+            let body = o.to_json();
+            write_response(stream, 200, "application/json", body.as_bytes(), &[], req.keep_alive, false)
+        }
+        ("GET", "/model.glb") | ("HEAD", "/model.glb") => {
+            let qnum = |name: &str| -> Result<Option<f64>, String> {
+                match req.query.iter().find(|(k, _)| k == name).map(|(_, v)| v.as_str()) {
+                    Some(v) => match v.parse::<f64>() {
+                        Ok(n) if n.is_finite() => Ok(Some(n)),
+                        _ => Err(format!("{} must be a finite number", name)),
+                    },
+                    None => Ok(None),
+                }
             };
-            if model.is_empty() {
-                write_response(stream, 404, "text/plain; charset=utf-8", b"Not found.\n", &[], req.keep_alive, head_only)
+            let mut extra_q = Vec::new();
+            if let Some((_, v)) = req.query.iter().find(|(k, _)| k == "time") {
+                extra_q.push(("time", v.clone()));
+            }
+            if let Some((_, v)) = req.query.iter().find(|(k, _)| k == "frame") {
+                extra_q.push(("frame", v.clone()));
+            }
+            if extra_q.is_empty() {
+                let model = {
+                    let st = shared.st.lock().unwrap();
+                    st.model.clone()
+                };
+                if model.is_empty() {
+                    write_response(stream, 404, "text/plain; charset=utf-8", b"Not found.\n", &[], req.keep_alive, head_only)
+                } else {
+                    write_response(stream, 200, "model/gltf-binary", &model, &[("Cache-Control", "no-store")], req.keep_alive, head_only)
+                }
             } else {
-                write_response(stream, 200, "model/gltf-binary", &model, &[], req.keep_alive, head_only)
+                let built = (|| -> Result<Vec<u8>, String> {
+                    let mut ask = J::obj();
+                    if let Some(t) = qnum("time")? {
+                        ask.set("time", J::Num(t));
+                    }
+                    if let Some(f) = qnum("frame")? {
+                        ask.set("frame", J::Num(f));
+                    }
+                    if let Some(f) = qnum("fps")? {
+                        ask.set("fps", J::Num(f));
+                    }
+                    if let Some(n) = qnum("frames")? {
+                        ask.set("frames", J::Num(n));
+                    }
+                    let script = read_scene(shared)?;
+                    if script.trim().is_empty() {
+                        return Err("there is no model yet".into());
+                    }
+                    let tprefix = time_prefix(&ask, &script)?;
+                    let src_id = shared.st.lock().unwrap().src_id.clone();
+                    let cache_key = format!("{}|{}", src_id, tprefix);
+                    if let Some(hit) = shared
+                        .pose_cache
+                        .lock()
+                        .unwrap()
+                        .iter()
+                        .find(|(k, _)| *k == cache_key)
+                        .map(|(_, b)| b.clone())
+                    {
+                        return Ok(hit);
+                    }
+                    let _guard = shared.pose_lock.lock().unwrap();
+                    if let Some(hit) = shared
+                        .pose_cache
+                        .lock()
+                        .unwrap()
+                        .iter()
+                        .find(|(k, _)| *k == cache_key)
+                        .map(|(_, b)| b.clone())
+                    {
+                        return Ok(hit);
+                    }
+                    let tmp = next_out(shared, "glb");
+                    let argv = vec![
+                        "eval".to_string(),
+                        "--json".to_string(),
+                        "--scene".to_string(),
+                        "--out".to_string(),
+                        tmp.to_string_lossy().into_owned(),
+                        "-".to_string(),
+                    ];
+                    let stdin = format!("{}{}", tprefix, script);
+                    let result = run_bob(shared, &argv, Some(stdin.as_bytes()), &shared.work, 60_000, false);
+                    let out = match result {
+                        Ok(o) => o,
+                        Err(e) => {
+                            let _ = std::fs::remove_file(&tmp);
+                            return Err(e);
+                        }
+                    };
+                    let text = String::from_utf8_lossy(&out.stdout).into_owned();
+                    if let Some(msg) = export_failure(&out, &text) {
+                        let _ = std::fs::remove_file(&tmp);
+                        return Err(msg);
+                    }
+                    let bytes = std::fs::read(&tmp).map_err(|e| format!("cannot read posed model: {}", e))?;
+                    let _ = std::fs::remove_file(&tmp);
+                    if bytes.is_empty() {
+                        return Err("bob wrote an empty posed model".into());
+                    }
+                    let mut cache = shared.pose_cache.lock().unwrap();
+                    cache.retain(|(k, _)| *k != cache_key);
+                    cache.insert(0, (cache_key, bytes.clone()));
+                    cache.truncate(16);
+                    Ok(bytes)
+                })();
+                match built {
+                    Ok(bytes) => write_response(
+                        stream,
+                        200,
+                        "model/gltf-binary",
+                        &bytes,
+                        &[("Cache-Control", "no-store")],
+                        req.keep_alive,
+                        head_only,
+                    ),
+                    Err(e) => write_response(
+                        stream,
+                        400,
+                        "text/plain; charset=utf-8",
+                        format!("{}\n", e).as_bytes(),
+                        &[],
+                        req.keep_alive,
+                        head_only,
+                    ),
+                }
             }
         }
         ("GET", "/render.png") => {
@@ -2631,7 +3757,49 @@ fn route(shared: &Arc<Shared>, req: &Req, stream: &mut TcpStream) -> std::io::Re
                 ),
             }
         }
+        ("POST", "/export") => {
+            let body = String::from_utf8_lossy(&req.body).into_owned();
+            let result = parse_json(&body).and_then(|p| export_media(shared, &p));
+            match result {
+                Ok(data) => {
+                    let disp = format!("attachment; filename=\"{}\"", data.filename);
+                    let extra = [
+                        ("Content-Disposition", disp.as_str()),
+                        ("X-Bob-Filename", data.filename),
+                    ];
+                    write_response(
+                        stream,
+                        200,
+                        data.ctype,
+                        &data.bytes,
+                        &extra,
+                        req.keep_alive,
+                        false,
+                    )
+                }
+                Err(e) => write_response(
+                    stream,
+                    400,
+                    "text/plain; charset=utf-8",
+                    format!("{}\n", e).as_bytes(),
+                    &[],
+                    req.keep_alive,
+                    false,
+                ),
+            }
+        }
         ("POST", "/mcp") => {
+            if !shared.mcp_enabled.load(Ordering::Relaxed) {
+                return write_response(
+                    stream,
+                    503,
+                    "text/plain; charset=utf-8",
+                    b"MCP server is off. Turn it on in Settings.\n",
+                    &[],
+                    req.keep_alive,
+                    false,
+                );
+            }
             let body = String::from_utf8_lossy(&req.body).into_owned();
             let reply = match parse_json(&body) {
                 Ok(msg) => match &msg {
@@ -2691,7 +3859,7 @@ fn sse(shared: &Arc<Shared>, stream: &mut TcpStream) -> std::io::Result<()> {
                 .unwrap();
             if guard.v != sent {
                 sent = guard.v;
-                format!("data: {}\n\n", Shared::state_json_from(&guard).to_json())
+                format!("data: {}\n\n", shared.state_json(&guard).to_json())
             } else {
                 ": still here\n\n".to_string()
             }
@@ -2803,6 +3971,16 @@ pub fn run(args: &[String]) {
         }
     };
 
+    let home = std::env::var("HOME").unwrap_or_else(|_| ".".into());
+    let settings_path = PathBuf::from(home).join(".bob-android-settings.json");
+    let mut settings = default_settings();
+    if let Ok(txt) = std::fs::read_to_string(&settings_path) {
+        if let Ok(saved) = parse_json(txt.trim()) {
+            settings = merge_settings(&default_settings(), &saved);
+        }
+    }
+    let mcp_on = settings.get("mcpEnabled").and_then(|v| v.as_bool()).unwrap_or(true);
+
     let shared = Arc::new(Shared {
         st: Mutex::new(State {
             v: 0,
@@ -2815,17 +3993,26 @@ pub fn run(args: &[String]) {
             hints: J::obj(),
             src_id: hash_id(&script),
             render: J::obj(),
+            export: J::obj(),
             model: Vec::new(),
             picture: Vec::new(),
         }),
         cv: Condvar::new(),
         work: work.clone(),
-        key,
+        key: Mutex::new(key.clone()),
         port,
         job: Mutex::new(None),
         out_count: AtomicU64::new(0),
         spec_cache: Mutex::new(HashMap::new()),
         mcp_lock: Mutex::new(()),
+        export_lock: Mutex::new(()),
+        mcp_enabled: AtomicBool::new(mcp_on),
+        mcp_token: Mutex::new(key),
+        mcp_rotated: AtomicBool::new(false),
+        settings: Mutex::new(settings),
+        settings_path,
+        pose_lock: Mutex::new(()),
+        pose_cache: Mutex::new(Vec::new()),
     });
     start_build(&shared, script);
 

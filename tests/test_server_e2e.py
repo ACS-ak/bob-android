@@ -65,6 +65,18 @@ def run_tests(base_url: str, key: str) -> None:
     # 2. HTML viewer & editor endpoints
     st, hdrs, raw = http_req(f"{base_url}/?k={key}")
     assert st == 200 and b"Bob 3D" in raw and "text/html" in hdrs.get("Content-Type", "")
+    assert b"/mcp?k=" in raw and b"url('/mcp') + '?k='" not in raw, "MCP endpoint URL must carry exactly one k= token"
+    # 0.2.0 round-3 layout: gear/Settings tab replaces MCP tab; logo removed; Viewer default + Saved files live in Settings.
+    assert b'data-tab="settingswrap"' in raw and b'data-tab="mcpwrap"' not in raw and b'aria-label="Settings"' in raw
+    assert b'class="brand"' not in raw and b"Bob 3D" in raw  # title only, no header logo
+    assert raw.count(b'id="settingswrap"') == 1 and raw.count(b'id="set-rendcam"') == 1 and raw.count(b'id="files-list"') == 1
+    assert raw.count(b'id="exp-rendcam"') == 0 and raw.count(b'id="files-refresh"') == 1
+    sheet_part = raw[raw.index(b'id="sheet"'):raw.index(b'id="ask-modal"')]
+    assert b"Viewer default" not in sheet_part and b"Saved files" not in sheet_part and b"files-list" not in sheet_part
+    settings_part = raw[raw.index(b'id="settingswrap"'):raw.index(b'id="sheet"')]
+    assert b"Viewer default" in settings_part and b"Saved files" in settings_part and b"MCP Server" in settings_part
+    assert b"set-haptics" not in raw and b"About &amp; Licenses" not in raw
+    assert b"bob: 'view'" in raw and b"pendingRender" in raw
     st, hdrs, raw = http_req(f"{base_url}/view?k={key}")
     assert st == 200 and b"model.glb" in raw and "text/html" in hdrs.get("Content-Type", "")
     st, _, raw = http_req(f"{base_url}/script?k={key}")
@@ -82,6 +94,7 @@ def run_tests(base_url: str, key: str) -> None:
     # 4. MCP protocol: initialize, ping, tools/list, server/discover
     init = mcp_call(base_url, key, "initialize", {"protocolVersion": "2025-11-25"}, 1)
     assert init["result"]["serverInfo"]["name"] == "bob"
+    assert init["result"]["serverInfo"]["version"] == "0.2.0", init["result"]["serverInfo"]
     ping = mcp_call(base_url, key, "ping", {}, 2, use_bearer=True)
     assert "result" in ping
     tools = mcp_call(base_url, key, "tools/list", {}, 3)
@@ -200,7 +213,195 @@ def run_tests(base_url: str, key: str) -> None:
     st, hdrs, png = http_req(f"{base_url}/render.png?k={key}")
     assert st == 200 and png[:8] == b"\x89PNG\r\n\x1a\n"
     print(f"[PASS] Live viewer /script + /render -> /render.png ({len(png):,} bytes)")
-    print("\nALL 10 END-TO-END TESTS PASSED!")
+
+    # 11. In-app Export endpoint: mesh + image + video formats and validation
+    export_script = (
+        "a = box(1, 1, 1) | rot(0, 0, 90 * t) | mat('ember', color='#e06030')\n"
+        "camera((3, -3, 2), (0, 0, 0), fov=35)\n"
+        "render(size=(160, 120), spp=1)\n"
+    )
+
+    def export_req(payload: dict, expect=200, headers: dict | None = None):
+        h = {"Content-Type": "application/json", "Origin": base_url}
+        if headers:
+            h.update(headers)
+        return http_req(f"{base_url}/export?k={key}", "POST", json.dumps(payload).encode(), h)
+
+    st, _, _ = export_req({"format": "glb", "script": export_script}, expect=403, headers={"Origin": "https://evil.example"})
+    assert st == 403, f"Expected 403 for cross-origin /export, got {st}"
+    for fmt, ctype, magic in (
+        ("glb", "model/gltf-binary", b"glTF"),
+        ("3mf", "model/3mf", b"PK"),
+    ):
+        st, hdrs, raw = export_req({"format": fmt, "script": export_script})
+        assert st == 200, f"Export {fmt} failed: {st} {raw[:200]!r}"
+        assert hdrs.get("Content-Type") == ctype, (fmt, hdrs.get("Content-Type"))
+        assert raw[:len(magic)] == magic, f"Export {fmt} bad magic: {raw[:8]!r}"
+        assert hdrs.get("X-Bob-Filename", "").endswith("." + fmt)
+    st, _, stl = export_req({"format": "stl", "script": export_script})
+    assert st == 200 and len(stl) > 84
+    tri_count = int.from_bytes(stl[80:84], "little")
+    assert tri_count > 0 and len(stl) == 84 + 50 * tri_count, "Bad binary STL"
+    st, hdrs, obj = export_req({"format": "obj", "script": export_script})
+    assert st == 200 and hdrs.get("Content-Type") == "model/obj" and b"\nv " in obj and b"\nf " in obj
+    print(f"[PASS] /export mesh formats GLB/STL/OBJ/3MF ({len(stl):,} B STL, {len(obj):,} B OBJ)")
+
+    st, hdrs, png = export_req({"format": "png", "script": export_script, "size": "64x48", "spp": 1, "fast": True})
+    assert st == 200 and png[:8] == b"\x89PNG\r\n\x1a\n", f"PNG export failed: {st} {png[:100]!r}"
+    w = int.from_bytes(png[16:20], "big")
+    h = int.from_bytes(png[20:24], "big")
+    assert (w, h) == (64, 48), f"PNG is {w}x{h}, expected 64x48"
+    st, hdrs, gif = export_req(
+        {"format": "gif", "script": export_script, "size": "48x32", "spp": 1, "frames": 2, "fps": 8, "fast": True}
+    )
+    assert st == 200 and gif[:6] == b"GIF89a", f"GIF export failed: {st} {gif[:100]!r}"
+    st, hdrs, y4m = export_req(
+        {"format": "y4m", "script": export_script, "size": "48x32", "spp": 1, "frames": 2, "fps": 8, "fast": True}
+    )
+    assert st == 200 and y4m[:9] == b"YUV4MPEG2" and b"W48 H32" in y4m[:80], f"Y4M export failed: {st} {y4m[:100]!r}"
+    print(f"[PASS] /export PNG (64x48), GIF ({len(gif):,} B), Y4M ({len(y4m):,} B)")
+
+    # Standalone HTML viewer page: one file with the model and no network access
+    st, hdrs, page = export_req({"format": "html", "script": export_script})
+    assert st == 200 and "text/html" in hdrs.get("Content-Type", ""), f"HTML export failed: {st} {page[:200]!r}"
+    text = page.decode("utf-8")
+    assert 'id="saved"' in text and "default-src 'none'" in text and "Bob live preview" in text
+    a = text.index('id="saved">') + len('id="saved">')
+    saved = json.loads(text[a:text.index("</script>", a)])
+    model = base64.b64decode(saved["model"])
+    assert model[:4] == b"glTF" and saved["gz"] is False and saved["state"]["status"] == "ok"
+    print(f"[PASS] /export standalone HTML viewer ({len(page):,} B, embedded GLB {len(model):,} B)")
+
+    for bad in (
+        {"format": "mp4", "script": export_script},
+        {"format": "png", "script": export_script, "size": "99999x1"},
+        {"format": "png", "script": export_script, "frames": 2},
+        {"format": "png", "script": "this is not bob"},
+    ):
+        st, _, raw = export_req(bad)
+        assert st == 400, f"Expected 400 for {bad}, got {st}: {raw[:200]!r}"
+    print("[PASS] /export rejects bad format, size, multi-frame PNG, and invalid scripts")
+
+    # 12. Structured script errors: line/col for the editor jump, defs in hints
+    st, _, _ = http_req(
+        f"{base_url}/script?k={key}", "POST",
+        json.dumps({"script": "a = box(1, 1, 1)\nb = sphere(0.5) | mat('red')\nc = (bad syntax here\n"}).encode(),
+        {"Content-Type": "application/json", "Origin": base_url},
+    )
+    assert st == 202
+    deadline = time.monotonic() + 30.0
+    err_state = {}
+    while time.monotonic() < deadline:
+        _, _, raw = http_req(f"{base_url}/state?k={key}")
+        err_state = json.loads(raw.decode())
+        if err_state.get("status") == "error":
+            break
+        time.sleep(0.15)
+    assert err_state.get("status") == "error", f"Expected error state: {err_state}"
+    err = err_state.get("error", {})
+    assert err.get("line") == 3 and err.get("col", 0) > 0, f"Expected line 3 with a column: {err}"
+    st, _, _ = http_req(
+        f"{base_url}/script?k={key}", "POST",
+        json.dumps({"script": export_script}).encode(),
+        {"Content-Type": "application/json", "Origin": base_url},
+    )
+    state = wait_build(base_url, key)
+    assert state["status"] == "ok"
+    hints = state.get("hints", {})
+    assert hints.get("timed") is True and hints.get("animated") is True, hints
+    assert hints.get("defs", {}).get("a", {}).get("line") == 1, hints.get("defs")
+    print("[PASS] Error line/col for jump-to-error + animation hints + part defs")
+
+    # 13. Settings: defaults, patch round-trip, unknown keys dropped
+    st, _, raw = http_req(f"{base_url}/settings?k={key}")
+    assert st == 200, f"GET /settings -> {st}"
+    first = json.loads(raw.decode())
+    assert "settings" in first and "mcp" in first, first
+    assert first["settings"].get("autoRun") is True, first["settings"]
+    st, _, raw = http_req(
+        f"{base_url}/settings?k={key}", "POST",
+        json.dumps({"exportSize": "800x600", "autoRun": False, "nonsenseKey": 5, "exportSizeBad": "x"}).encode(),
+        {"Content-Type": "application/json", "Origin": base_url},
+    )
+    assert st == 200, f"POST /settings -> {st} {raw[:200]!r}"
+    merged = json.loads(raw.decode())
+    assert merged["settings"]["exportSize"] == "800x600", merged
+    assert merged["settings"]["autoRun"] is False, merged
+    assert "nonsenseKey" not in merged["settings"], merged
+    assert "haptics" not in merged["settings"] and "loop" not in merged["settings"], merged
+    assert "renderCamera" in merged["settings"] and "exportFast" in merged["settings"], merged
+    st, _, raw = http_req(f"{base_url}/settings?k={key}", "POST", json.dumps({"autoRun": True}).encode(),
+                          {"Content-Type": "application/json", "Origin": base_url})
+    assert st == 200
+    print("[PASS] /settings GET/POST round-trip with validation")
+
+    # 14. MCP on/off switch
+    st, _, raw = http_req(f"{base_url}/settings?k={key}", "POST", json.dumps({"mcpEnabled": False}).encode(),
+                          {"Content-Type": "application/json", "Origin": base_url})
+    assert st == 200
+    st, _, raw = http_req(f"{base_url}/mcp?k={key}", "POST", b"{}",
+                          {"Content-Type": "application/json", "Origin": base_url})
+    assert st == 503, f"Expected 503 with MCP off, got {st}"
+    st, _, raw = http_req(f"{base_url}/settings?k={key}", "POST", json.dumps({"mcpEnabled": True}).encode(),
+                          {"Content-Type": "application/json", "Origin": base_url})
+    assert st == 200
+    ping = mcp_call(base_url, key, "ping", {}, 10)
+    assert "result" in ping
+    print("[PASS] MCP enable/disable switch (503 when off)")
+
+    # 15. MCP token regeneration: new token works, old session key stops at /mcp
+    st, _, raw = http_req(f"{base_url}/mcp/regenerate?k={key}", "POST", b"", {"Origin": base_url})
+    assert st == 200, f"regenerate -> {st} {raw[:200]!r}"
+    regen = json.loads(raw.decode())
+    token = regen["mcp"]["token"]
+    assert token and token != key
+    ping = mcp_call(base_url, token, "ping", {}, 11)
+    assert "result" in ping, f"MCP with new token failed: {ping}"
+    st, _, raw = http_req(f"{base_url}/mcp?k={key}", "POST",
+                          json.dumps({"jsonrpc": "2.0", "id": 1, "method": "ping"}).encode(),
+                          {"Content-Type": "application/json", "Origin": base_url})
+    assert st == 403, f"Expected 403 for old key at /mcp after regen, got {st}"
+    st, _, raw = http_req(f"{base_url}/state?k={key}")
+    assert st == 200, "Session key must still open the UI after token regen"
+    print("[PASS] /mcp/regenerate rotates the agent token")
+
+    # 16. Posed model: /model.glb?time=T re-evaluates the animated script
+    st, _, glb0 = http_req(f"{base_url}/model.glb?k={key}")
+    assert st == 200 and glb0[:4] == b"glTF"
+    st, _, glbt = http_req(f"{base_url}/model.glb?time=0.25&k={key}")
+    assert st == 200 and glbt[:4] == b"glTF", f"posed model -> {st}"
+    st, _, _ = http_req(f"{base_url}/model.glb?time=notanumber&k={key}")
+    assert st == 400, f"Expected 400 for bad time, got {st}"
+    st, _, glb1 = http_req(f"{base_url}/model.glb?time=0.25&k={key}")
+    assert st == 200 and glb1 == glbt, "pose cache should be stable for the same time"
+    print(f"[PASS] Posed /model.glb?time=T (base {len(glb0):,} B, at t=0.25 {len(glbt):,} B)")
+
+    # 17. Render at the current time: progress fields + matches the paused moment
+    st, _, _ = http_req(
+        f"{base_url}/render?k={key}", "POST",
+        json.dumps({"aspect": 1.5, "time": 0.25}).encode(),
+        {"Content-Type": "application/json", "Origin": base_url},
+    )
+    assert st == 202
+    saw_busy = False
+    deadline = time.monotonic() + 60.0
+    while time.monotonic() < deadline:
+        _, _, raw = http_req(f"{base_url}/state?k={key}")
+        cur = json.loads(raw.decode())
+        r = cur.get("render", {})
+        if r.get("status") == "busy":
+            saw_busy = True
+            assert 0 <= r.get("pct", -1) <= 100 and r.get("text"), f"Bad render progress: {r}"
+        if r.get("status") == "ok":
+            break
+        time.sleep(0.1)
+    r = json.loads(http_req(f"{base_url}/state?k={key}")[2].decode()).get("render", {})
+    assert r.get("status") == "ok" and r.get("pct") == 100, f"Render did not finish: {r}"
+    assert ", 0.25 s" in r.get("what", ""), f"Render should note the pinned time: {r}"
+    print(("[PASS] " if not saw_busy else "[PASS] (busy seen) ") + "render at current scrub time + progress pct/text/phase")
+    print(f"Render at t=0.25: {r.get('what')} in {r.get('ms')} ms")
+
+    print("\nALL 18 END-TO-END TESTS PASSED!")
 
 
 if __name__ == "__main__":

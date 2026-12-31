@@ -6,7 +6,8 @@ Requires Java 17+ (`java`, `javac`, `keytool`) and Android SDK (`build-tools` + 
 
 Usage:
     python3 scripts/build_apk.py --bin arm64-v8a=dist/bob-android-arm64 --out dist/bob-android.apk
-    python3 scripts/build_apk.py --bin arm64-v8a=dist/bob-server-arm64 --bin x86_64=dist/bob-server-x86_64 --out dist/bob-app.apk
+    python3 scripts/build_apk.py --bin arm64-v8a=dist/bob-android-arm64 --bin x86_64=dist/bob-android-x86_64 --out dist/bob-android.apk
+    python3 scripts/build_apk.py --keystore /path/to/release.keystore --key-alias bob-release --version 0.2.0 --code 2 -o dist/bob-android-arm64-v8a.apk ...
 """
 from __future__ import annotations
 
@@ -187,12 +188,17 @@ def build_apk(
         staged_manifest = tmp / "AndroidManifest.xml"
         staged_manifest.write_text(manifest_xml, encoding="utf-8", newline="\n")
 
-        # 2. Compile & link resources with aapt2
+        # 2. Compile & link resources with aapt2 (also emit R.java for the host Java code)
         res_zip = tmp / "res.zip"
         base_apk = tmp / "base.apk"
+        gen_dir = tmp / "gen"
+        gen_dir.mkdir()
         subprocess.run([str(aapt2), "compile", "--dir", str(ANDROID_DIR / "res"), "-o", str(res_zip)], check=True)
         subprocess.run(
-            [str(aapt2), "link", "-o", str(base_apk), "-I", str(android_jar), "--manifest", str(staged_manifest), str(res_zip)],
+            [
+                str(aapt2), "link", "-o", str(base_apk), "-I", str(android_jar),
+                "--manifest", str(staged_manifest), "--java", str(gen_dir), str(res_zip),
+            ],
             check=True,
         )
 
@@ -200,6 +206,7 @@ def build_apk(
         classes_dir = tmp / "classes"
         classes_dir.mkdir()
         java_srcs = [str(p) for p in sorted((ANDROID_DIR / "src").rglob("*.java"))]
+        java_srcs += [str(p) for p in sorted(gen_dir.rglob("*.java"))]
         subprocess.run(
             [str(javac), "-nowarn", "--release", "17", "-cp", str(android_jar), "-d", str(classes_dir), *java_srcs],
             check=True,
@@ -306,8 +313,8 @@ def main() -> None:
     parser.add_argument("--out", type=Path, default=REPO_ROOT / "dist" / "bob-android.apk", help="Output APK path")
     parser.add_argument("--package", default="dev.bobdroid.bob", help="Android package ID")
     parser.add_argument("--label", default="Bob 3D", help="App display name")
-    parser.add_argument("--version", default="0.1.0", help="versionName")
-    parser.add_argument("--code", type=int, default=1, help="versionCode")
+    parser.add_argument("--version", default="0.2.0", help="versionName")
+    parser.add_argument("--code", type=int, default=2, help="versionCode")
     parser.add_argument("--keystore", type=Path, help="Signing keystore (uses temporary dev key if omitted)")
     parser.add_argument("--key-alias", default=os.environ.get("KEY_ALIAS", "release"), help="Key alias")
     parser.add_argument("--keystore-pass", default=os.environ.get("KEYSTORE_PASS", ""), help="Keystore password")

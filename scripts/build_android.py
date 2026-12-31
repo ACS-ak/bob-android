@@ -162,7 +162,8 @@ def apply_android_patches(work: Path, native, mode: str, bob_dir: Path) -> None:
         # Assets the server embeds via include_str!
         shutil.copy(server_dir / "serve.rs", work / "serve.rs")
         shutil.copy(server_dir / "index.html", work / "index.html")
-        shutil.copy(bob_dir / "tools" / "live" / "bob-live.html", work / "bob-live.html")
+        # Android-tuned fork of upstream bob-live.html, kept in this repo.
+        shutil.copy(server_dir / "bob-live.html", work / "bob-live.html")
         # Dispatch: `bob serve ...` -> server, anything else -> upstream CLI.
         main_rs = work / "main.rs"
         s = main_rs.read_text(encoding="utf-8")

@@ -96,21 +96,29 @@ jobs:
             --abi arm64-v8a x86_64 \
             --api "$ANDROID_API"
 
-      - name: Package signed 16 KiB-aligned APK
+      - name: Package signed 16 KiB-aligned APKs (arm64-v8a, x86_64, universal, v0.2.0)
         working-directory: bob-android
         env:
           KEYSTORE_PASS: ${{ secrets.ANDROID_KEYSTORE_PASS }}
+          APP_VERSION: "0.2.0"
+          APP_CODE: "2"
         run: |
           KS_ARGS=()
           if [ -n "${{ secrets.ANDROID_KEYSTORE_B64 }}" ]; then
             echo "${{ secrets.ANDROID_KEYSTORE_B64 }}" | base64 -d > /tmp/release.keystore
             KS_ARGS=(--keystore /tmp/release.keystore --key-alias "${{ vars.ANDROID_KEY_ALIAS || 'release' }}" --keystore-pass "$KEYSTORE_PASS")
           fi
+          COMMON=(--version "$APP_VERSION" --code "$APP_CODE" "${KS_ARGS[@]}")
+          python3 scripts/build_apk.py \
+            --bin arm64-v8a=dist/bob-server-arm64 \
+            --out dist/bob-android-arm64-v8a.apk "${COMMON[@]}"
+          python3 scripts/build_apk.py \
+            --bin x86_64=dist/bob-server-x86_64 \
+            --out dist/bob-android-x86_64.apk "${COMMON[@]}"
           python3 scripts/build_apk.py \
             --bin arm64-v8a=dist/bob-server-arm64 \
             --bin x86_64=dist/bob-server-x86_64 \
-            --out dist/bob-android.apk \
-            "${KS_ARGS[@]}"
+            --out dist/bob-android-universal.apk "${COMMON[@]}"
 
       - name: Verify ELF headers, 16 KiB page alignment, and APK integrity
         working-directory: bob-android
@@ -129,7 +137,12 @@ jobs:
       - name: Generate SHA256SUMS.txt
         working-directory: bob-android/dist
         run: |
-          sha256sum bob-android-arm64 bob-android-x86_64 bob-android.apk > SHA256SUMS.txt
+          sha256sum \
+            bob-android-arm64-v8a.apk \
+            bob-android-x86_64.apk \
+            bob-android-universal.apk \
+            bob-android-arm64 bob-android-x86_64 \
+            bob-server-arm64 bob-server-x86_64 > SHA256SUMS.txt
           cat SHA256SUMS.txt
 
       - name: Upload build artifacts
@@ -139,6 +152,10 @@ jobs:
           path: |
             bob-android/dist/bob-android-arm64
             bob-android/dist/bob-android-x86_64
-            bob-android/dist/bob-android.apk
+            bob-android/dist/bob-server-arm64
+            bob-android/dist/bob-server-x86_64
+            bob-android/dist/bob-android-arm64-v8a.apk
+            bob-android/dist/bob-android-x86_64.apk
+            bob-android/dist/bob-android-universal.apk
             bob-android/dist/SHA256SUMS.txt
           overwrite: true

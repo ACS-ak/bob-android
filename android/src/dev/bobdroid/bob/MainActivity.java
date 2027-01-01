@@ -120,6 +120,7 @@ public class MainActivity extends Activity {
             emitVoice("{\"state\":\"error\",\"error\":\"Voice input could not start. Check that a speech recognition service is installed and enabled.\"}");
         }
     };
+    private String pendingVoiceText = "";
     private String pendingShareName = "";
     private String pendingShareMime = "";
 

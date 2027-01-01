@@ -77,7 +77,7 @@ Cards in order: 1) **Viewer default**, 2) **Storage**, 3) **Chat & Export** (`En
 
 ## Size & dependency constraint
 
-No third-party libraries or AndroidX were added; new code uses only platform APIs (`HttpURLConnection`, `org.json`, `SharedPreferences`, `SpeechRecognizer`, `RecognizerIntent`, `ACTION_OPEN_DOCUMENT`, `ACTION_OPEN_DOCUMENT_TREE`, `DocumentsContract`, `BitmapFactory`, `Base64`, `Service`, `Notification.Builder`/`NotificationChannel`, `MediaStore`, `MediaCodec`, `MediaMuxer`, plain HTML/CSS/JS). The arm64 APK is **1,820,192 bytes** (1.82 MB); x86_64 **2,127,389 bytes**; universal **3,733,091 bytes**. Embedded server binaries: arm64 1,590,600 bytes, x86_64 1,898,720 bytes.
+No third-party libraries or AndroidX were added; new code uses only platform APIs (`HttpURLConnection`, `org.json`, `SharedPreferences`, `SpeechRecognizer`, `RecognizerIntent`, `ACTION_OPEN_DOCUMENT`, `ACTION_OPEN_DOCUMENT_TREE`, `DocumentsContract`, `BitmapFactory`, `Base64`, `Service`, `Notification.Builder`/`NotificationChannel`, `MediaStore`, `MediaCodec`, `MediaMuxer`, plain HTML/CSS/JS). The arm64 APK is **1,824,288 bytes** (1.82 MB); x86_64 **2,131,485 bytes**; universal **3,737,187 bytes**. Embedded server binaries: arm64 1,595,016 bytes, x86_64 1,903,088 bytes.
 
 ## Verification (final APK on Android 15 / API 35 x86_64 emulator, clean install)
 

@@ -42,26 +42,25 @@ header a{color:inherit;pointer-events:auto}
 #low{position:absolute;left:12px;right:12px;bottom:12px;display:flex;flex-direction:column;align-items:center;gap:8px;pointer-events:none}
 #low>*{pointer-events:auto}
 #tools{display:flex;padding:4px;gap:2px;max-width:100%}
-#anim{display:flex;flex-direction:column;gap:4px;padding:9px 14px 8px;width:min(440px,100%);border-radius:16px;box-shadow:0 4px 18px #0000001a;background:var(--panel)}
-#anim .arow{display:flex;align-items:center;gap:10px;min-height:44px}
-#anim .tbtn{display:inline-flex;align-items:center;justify-content:center;width:38px;height:38px;min-height:38px;padding:0;border-radius:50%;background:transparent;color:var(--ink);flex:none;transition:background .15s,transform .08s}
-#anim .tbtn:hover{background:var(--line)}
+#anim{display:flex;align-items:center;gap:3px;padding:4px 8px;width:min(470px,100%);min-height:44px;border-radius:12px;background:var(--panel);border:1px solid var(--line);box-shadow:0 2px 10px #00000014}
+#anim .tbtn{display:inline-flex;align-items:center;justify-content:center;width:28px;height:28px;min-height:28px;padding:0;border-radius:50%;background:transparent;color:var(--ink);flex:none;opacity:.72;transition:background .15s,transform .08s}
+#anim .tbtn:hover{background:var(--line);opacity:1}
 #anim .tbtn:active{transform:scale(.9)}
-#anim .tbtn svg{width:19px;height:19px;display:block;fill:currentColor}
-#anim #play{width:44px;height:44px;background:var(--on);color:var(--onink);box-shadow:0 2px 8px #0000002e}
+#anim .tbtn svg{width:13px;height:13px;display:block;fill:currentColor}
+#anim #play{width:28px;height:28px;background:var(--on);color:var(--onink);opacity:1;box-shadow:0 1px 4px #00000024}
 #anim #play:hover{background:var(--on);opacity:.9}
-#anim #play svg{width:20px;height:20px}
-#anim select{font:inherit;font-size:13px;color:inherit;background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:4px 8px;max-width:9em;min-height:32px}
-#readout{margin-left:4px;font-variant-numeric:tabular-nums;color:var(--ink);font-size:13px;font-weight:550;white-space:nowrap;letter-spacing:.01em;flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis}
-#track{position:relative;flex:none;width:100%;height:28px;display:flex;align-items:center}
+#anim #play svg{width:14px;height:14px}
+#anim select{font:inherit;font-size:11.5px;color:inherit;background:var(--bg);border:1px solid var(--line);border-radius:7px;padding:2px 4px;max-width:6.5em;min-height:26px;flex:none}
+#readout{font:600 12px/1 ui-monospace,Menlo,Consolas,monospace;font-variant-numeric:tabular-nums;color:var(--ink);white-space:nowrap;flex:none;min-width:86px;text-align:right;letter-spacing:-.01em}
+#track{position:relative;flex:1 1 auto;min-width:64px;height:28px;display:flex;align-items:center;margin:0 2px}
 #track input{position:absolute;inset:0;width:100%;height:28px;margin:0;appearance:none;-webkit-appearance:none;background:transparent;touch-action:none}
-#track input::-webkit-slider-runnable-track{height:6px;border-radius:3px;background:var(--line)}
-#track input::-moz-range-track{height:6px;border-radius:3px;background:var(--line)}
-#track input::-webkit-slider-thumb{appearance:none;-webkit-appearance:none;width:18px;height:18px;margin-top:-6px;border-radius:50%;background:var(--ink);border:3px solid var(--panel);box-shadow:0 1px 4px #0003}
-#track input::-moz-range-thumb{width:16px;height:16px;border-radius:50%;background:var(--ink);border:3px solid var(--panel)}
-#fill{position:absolute;left:0;top:11px;height:6px;border-radius:3px;background:var(--on);pointer-events:none;max-width:100%}
+#track input::-webkit-slider-runnable-track{height:4px;border-radius:2px;background:var(--line)}
+#track input::-moz-range-track{height:4px;border-radius:2px;background:var(--line)}
+#track input::-webkit-slider-thumb{appearance:none;-webkit-appearance:none;width:14px;height:14px;margin-top:-5px;border-radius:50%;background:var(--ink);border:2px solid var(--panel);box-shadow:0 1px 3px #0003}
+#track input::-moz-range-thumb{width:12px;height:12px;border-radius:50%;background:var(--ink);border:2px solid var(--panel)}
+#fill{position:absolute;left:0;top:12px;height:4px;border-radius:2px;background:var(--on);pointer-events:none;max-width:100%}
 #ticks{position:absolute;inset:0;pointer-events:none}
-#ticks i{position:absolute;top:11px;width:1px;height:6px;background:var(--bg);opacity:.55}
+#ticks i{position:absolute;top:12px;width:1px;height:4px;background:var(--bg);opacity:.55}
 #ticks i:first-child,#ticks i:last-child{opacity:0}
 #error{align-self:flex-start;max-width:min(680px,100%);padding:12px 14px;max-height:45vh;overflow:auto;border-color:var(--ink);border-width:1.5px}
 #error h2,aside h2{font-size:14px;font-weight:650}
@@ -97,9 +96,14 @@ aside{border-left:0;border-top:1px solid var(--line);width:auto!important;height
 #list button{min-height:44px}
 }
 @media(prefers-reduced-motion:reduce){#status.busy::before{animation:none}}
+#noscript{position:fixed;inset:0;z-index:999;display:flex;align-items:center;justify-content:center;padding:24px;text-align:center;background:var(--bg);color:var(--ink);font-size:15px;line-height:1.5}
+#vtip{position:fixed;left:0;top:0;z-index:990;max-width:220px;width:max-content;background:#18181cf2;color:#fff;font-size:12px;line-height:1.35;padding:7px 10px;border-radius:9px;text-align:center;box-shadow:0 4px 16px #0006;pointer-events:none;-webkit-user-select:none;user-select:none}
+#vtip[hidden]{display:none}
+#tools button,#anim .tbtn{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
 </style>
 </head>
 <body>
+<noscript><div id="noscript">JavaScript is required to view this 3D model. Open this file in a browser like Chrome, Brave, or Firefox.</div></noscript>
 <main>
 <canvas id="view" tabindex="0" aria-label="3D view of the model. Drag to turn, scroll or pinch to zoom, right drag or two fingers to move, double tap a part to focus on it. Arrow keys turn the view."></canvas>
 <div id="hello">Waiting for the first model</div>
@@ -107,23 +111,22 @@ aside{border-left:0;border-top:1px solid var(--line);width:auto!important;height
 <div id="low">
 <section id="error" class="card" role="alert" hidden><h2>The script has an error</h2><pre id="msg"></pre><pre id="src" class="src"></pre><p id="last"></p></section>
 <div id="anim" class="card" hidden>
-  <div class="arow">
-    <button class="tbtn" id="prev" title="Previous frame" aria-label="Previous frame"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 5h2.6v14H6zM19.5 5v14L9 12z"/></svg></button>
-    <button class="tbtn" id="play" aria-pressed="false" title="Play or pause (space)" aria-label="Play"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg></button>
-    <button class="tbtn" id="next" title="Next frame" aria-label="Next frame"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15.4 5H18v14h-2.6zM4.5 5v14L15 12z"/></svg></button>
-    <span id="readout"></span>
-    <select id="clip" aria-label="Animation" hidden></select>
-  </div>
-  <div id="track"><span id="fill"></span><span id="ticks"></span><input id="scrub" type="range" min="0" max="1" step="0.001" value="0" aria-label="Time in the animation"></div>
+  <button class="tbtn" id="prev" title="Previous frame" aria-label="Previous frame"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 5h2.2v14H6zM18.5 5v14L8.2 12z"/></svg></button>
+  <button class="tbtn" id="play" aria-pressed="false" title="Play or pause (space)" aria-label="Play"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg></button>
+  <button class="tbtn" id="next" title="Next frame" aria-label="Next frame"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15.8 5H18v14h-2.2zM5.5 5v14L15.8 12z"/></svg></button>
+  <span id="track"><span id="fill"></span><span id="ticks"></span><input id="scrub" type="range" min="0" max="1" step="0.001" value="0" aria-label="Time in the animation"></span>
+  <span id="readout"></span>
+  <select id="clip" aria-label="Animation" hidden></select>
 </div>
 <div id="tools" class="card" role="toolbar" aria-label="View">
-<button id="frame" title="Show everything (F)">Frame</button>
-<button id="camera" title="Back to the script's camera (C)">Camera</button>
-<button id="wire" title="Show triangle edges (W)" aria-pressed="false">Wire</button>
-<button id="bparts" title="List of parts (P)" aria-pressed="false">Parts</button>
+<button id="frame" title="Show everything (F)" data-tip="Fit the whole model in view">Frame</button>
+<button id="camera" title="Back to the script's camera (C)" data-tip="Switch camera view / projection">Camera</button>
+<button id="wire" title="Show triangle edges (W)" aria-pressed="false" data-tip="Toggle wireframe overlay">Wire</button>
+<button id="bparts" title="List of parts (P)" aria-pressed="false" data-tip="Inspect or hide individual parts">Parts</button>
 <button id="render" title="Path trace this view with Bob (R)" aria-pressed="false">Render</button>
 <button id="save" title="Save the model as a GLB file" hidden>Save</button>
 </div></div>
+<div id="vtip" role="tooltip" hidden></div>
 </main>
 <aside id="parts" aria-label="Parts" hidden><div><h2 id="count">Parts</h2><button id="all">Show all</button><button id="xparts">Close</button></div><ul id="list"></ul><div id="warn" hidden></div></aside>
 <aside id="shot" aria-label="Render" hidden><div><h2>Render</h2><button id="again">Again</button><button id="fine">Finer</button><button id="xshot">Close</button></div><div id="pic"><img alt="Path traced picture of the model" hidden></div><div id="rprog" hidden><i></i></div><div id="note" role="status"></div></aside>
@@ -182,16 +185,16 @@ const VERT = `#version 300 es
 precision highp float;
 layout(location=0) in vec3 aP; layout(location=1) in vec3 aN;
 layout(location=2) in vec4 i0; layout(location=3) in vec4 i1; layout(location=4) in vec4 i2; layout(location=5) in vec2 iF;
-layout(location=6) in uvec4 aJ; layout(location=7) in vec4 aW;
+layout(location=6) in uvec4 aJ; layout(location=7) in vec4 aW; layout(location=8) in vec2 aT;
 uniform mat4 vp; uniform bool skin; uniform highp sampler2D joints;
-out vec3 P, N; flat out vec2 F;
+out vec3 P, N; out vec2 T; flat out vec2 F;
 mat4 joint(uint j) { int k = int(j) * 4;
   return mat4(texelFetch(joints, ivec2(k & 1023, k >> 10), 0), texelFetch(joints, ivec2((k + 1) & 1023, k >> 10), 0),
     texelFetch(joints, ivec2((k + 2) & 1023, k >> 10), 0), texelFetch(joints, ivec2((k + 3) & 1023, k >> 10), 0)); }
 void main() {
   mat4 m = transpose(mat4(i0, i1, i2, vec4(0, 0, 0, 1)));
   if (skin) m = joint(aJ.x) * aW.x + joint(aJ.y) * aW.y + joint(aJ.z) * aW.z + joint(aJ.w) * aW.w;
-  vec4 w = m * vec4(aP, 1); P = w.xyz; F = iF;
+  vec4 w = m * vec4(aP, 1); P = w.xyz; F = iF; T = aT;
   N = cross(m[1].xyz, m[2].xyz) * aN.x + cross(m[2].xyz, m[0].xyz) * aN.y + cross(m[0].xyz, m[1].xyz) * aN.z;
   gl_Position = vp * w;
 }`;
@@ -237,8 +240,8 @@ vec3 lightAt(int i, vec3 p, out vec3 l) {
 }`;
 const FRAG = `#version 300 es
 precision highp float; precision highp int;
-in vec3 P, N; flat in vec2 F; out vec4 o;
-uniform vec3 eye, emi, sheen, ink; uniform vec4 base, mat; uniform float ior, pulse, thick; uniform mat4 vp;
+in vec3 P, N; in vec2 T; flat in vec2 F; out vec4 o;
+uniform vec3 eye, emi, sheen, ink; uniform vec4 base, mat; uniform sampler2D map, orm, glow; uniform float cut, ior, pulse, thick; uniform mat4 vp;
 uniform highp samplerCube env; uniform vec3 sh[9]; uniform sampler2D back; uniform vec2 res;
 ${TONE}${LIGHT}
 vec3 diffuseSky(vec3 n) { return max(sh[0] + sh[1] * n.y + sh[2] * n.z + sh[3] * n.x + sh[4] * n.x * n.y + sh[5] * n.y * n.z
@@ -248,10 +251,11 @@ float vis(float nl, float nv, float a) { a *= a; return .5 / max(nl * sqrt(nv * 
 vec2 dfg(float r, float nv) { vec4 c = r * vec4(-1, -.0275, -.572, .022) + vec4(1, .0425, 1.04, -.04);
   float a = min(c.x * c.x, exp2(-9.28 * nv)) * c.x + c.y; return vec2(-1.04, 1.04) * a + c.zw; }
 void main() {
+  vec4 C = base * texture(map, T); if (C.a < cut) discard; vec4 M = texture(orm, T);
   vec3 v = normalize(eye - P), n = normalize(N), g = cross(dFdx(P), dFdy(P));
   if (dot(n, g) < 0.) n = -n; // open and mirrored parts are lit from both sides
-  float nv = clamp(dot(n, v), 1e-3, 1.), metal = mat.x, rough = clamp(mat.y, .03, 1.), coat = mat.z, trans = mat.w * (1. - metal);
-  float f = (ior - 1.) / (ior + 1.); vec3 f0 = mix(vec3(f * f), base.rgb, metal), alb = base.rgb * (1. - metal);
+  float nv = clamp(dot(n, v), 1e-3, 1.), metal = mat.x * M.b, rough = clamp(mat.y * M.g, .03, 1.), coat = mat.z, trans = mat.w * (1. - metal);
+  float f = (ior - 1.) / (ior + 1.); vec3 f0 = mix(vec3(f * f), C.rgb, metal), alb = C.rgb * (1. - metal);
   float a = rough * rough, sun = shadow(P + n * thick * .004, n);
   vec3 dif = diffuseSky(n), r = reflect(-v, n), spec, cc = vec3(0), sh2 = vec3(0);
   vec2 e = dfg(rough, nv); vec3 ess = f0 * e.x + e.y;
@@ -268,11 +272,11 @@ void main() {
     sh2 += c * sheen * .25 * pow(1. - nh * nh, 1.5);
   }
   spec *= 1. + f0 * (1. / max(e.x + e.y, .05) - 1.); // light bounced more than once in rough metal
-  vec3 col = (dif * alb * (1. - trans) * (1. - ess) + spec + dif * sheen * pow(1. - nv, 2.) * .5 + sh2) * (1. - cf) + cc + emi;
-  o = vec4(show(col), base.a);
+  vec3 col = (dif * alb * (1. - trans) * (1. - ess) + spec + dif * sheen * pow(1. - nv, 2.) * .5 + sh2) * (1. - cf) + cc + emi * texture(glow, T).rgb;
+  o = vec4(show(col), cut > 0. ? 1. : C.a);
   if (trans > 0.) {
     vec3 t = refract(-v, n, 1. / ior); vec4 q = vp * vec4(P + t * thick, 1); vec2 uv = clamp(q.xy / q.w * .5 + .5, 0., 1.);
-    vec3 b = pow(textureLod(back, uv, rough * 6.).rgb, vec3(2.2)) * base.rgb * trans * (1. - ess) * (1. - cf);
+    vec3 b = pow(textureLod(back, uv, rough * 6.).rgb, vec3(2.2)) * C.rgb * trans * (1. - ess) * (1. - cf);
     o = vec4(pow(min(pow(o.rgb, vec3(2.2)) + b, 1.), vec3(1. / 2.2)), 1);
   }
   float hi = F.x * pulse * (.45 + .4 * pow(1. - nv, 2.)) + F.y * (.04 + .6 * pow(1. - nv, 3.));
@@ -281,7 +285,7 @@ void main() {
 const LINES = `#version 300 es
 precision highp float; in vec3 P, N; flat in vec2 F; uniform vec3 ink; out vec4 o; void main() { o = vec4(ink, .55); }`;
 const NONE = `#version 300 es
-precision highp float; void main() {}`;
+precision highp float; in vec2 T; uniform sampler2D map; uniform float alpha, cut; void main() { if (alpha * texture(map, T).a < (cut > 0. ? cut : .5)) discard; }`;
 const FLOORV = `#version 300 es
 precision highp float; uniform mat4 vp; uniform vec4 floorAt; out vec3 P;
 void main() { vec2 q = vec2(gl_VertexID & 1, gl_VertexID >> 1) * 2. - 1.; P = floorAt.xyz + vec3(q.x, 0, q.y) * floorAt.w; gl_Position = vp * vec4(P, 1); }`;
@@ -316,7 +320,7 @@ const UNI = {0x8B5C: (l, v) => gl.uniformMatrix4fv(l, false, v), 0x8B52: (l, v) 
 function set(p, vals) {
   for (const k in vals) { const u = p.u[k]; if (u) (UNI[u[1]] || ((l, v) => gl.uniform1i(l, v)))(u[0], vals[k]); }
 }
-let prog, smap, sfbo, envTex, backTex, backSize = '', white;
+let prog, smap, sfbo, envTex, backTex, backSize = '', white, plain;
 const SM = 2048;
 function setup() {
   prog = {main: program(VERT, FRAG), line: program(VERT, LINES), depth: program(VERT, NONE), floor: program(FLOORV, FLOORF)};
@@ -332,6 +336,8 @@ function setup() {
   envTex = gl.createTexture(); backTex = gl.createTexture(); backSize = '';
   white = gl.createTexture(); gl.activeTexture(gl.TEXTURE3); gl.bindTexture(gl.TEXTURE_2D, white);
   gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA32F, 1, 1);
+  plain = gl.createTexture(); gl.activeTexture(gl.TEXTURE4); gl.bindTexture(gl.TEXTURE_2D, plain); // where a part has no picture
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4).fill(255));
 }
 
 // ---- reading a GLB
@@ -366,6 +372,7 @@ function readGLB(buf) {
     }
     return cache[i] = out;
   };
+  g.picture = i => { const v = g.bufferViews[g.images[i].bufferView]; return new Blob([new Uint8Array(buf, at + (v.byteOffset || 0), v.byteLength)], {type: g.images[i].mimeType}); };
   return g;
 }
 function hash(h, a) {
@@ -376,8 +383,10 @@ function hash(h, a) {
 function material(m = {}) {
   const p = m.pbrMetallicRoughness || {}, e = m.extensions || {}, x = (n, k, d) => (e['KHR_materials_' + n] || {})[k] ?? d;
   const base = p.baseColorFactor || [1, 1, 1, 1], trans = x('transmission', 'transmissionFactor', 0), power = x('emissive_strength', 'emissiveStrength', 1);
-  return {name: m.name || '', glass: trans > 0, blend: m.alphaMode === 'BLEND', u: {
-    base: m.alphaMode === 'BLEND' ? base : [...base.slice(0, 3), 1], mat: [p.metallicFactor ?? 1, p.roughnessFactor ?? 1, x('clearcoat', 'clearcoatFactor', 0), trans],
+  const map = t => t && !t.texCoord ? t.index : undefined;
+  return {name: m.name || '', glass: trans > 0, blend: m.alphaMode === 'BLEND', maps: [map(p.baseColorTexture), map(p.metallicRoughnessTexture), map(m.emissiveTexture)], u: {
+    cut: m.alphaMode === 'MASK' ? m.alphaCutoff ?? .5 : 0, alpha: m.alphaMode ? base[3] : 1,
+    base: m.alphaMode ? base : [...base.slice(0, 3), 1], mat: [p.metallicFactor ?? 1, p.roughnessFactor ?? 1, x('clearcoat', 'clearcoatFactor', 0), trans],
     emi: mulv(m.emissiveFactor || [0, 0, 0], power * ((m.extras || {}).bob_shader ? .08 : 1)), sheen: x('sheen', 'sheenColorFactor', [0, 0, 0]), ior: x('ior', 'ior', 1.5)}};
 }
 // The scene: nodes with world matrices, and batches of instances that share a mesh.
@@ -391,8 +400,8 @@ function build(buf, hints) {
     if (!nor) { nor = new Float32Array(pos.length); for (let i = 0; i < idx.length; i += 3) { const [a, b, c] = [0, 1, 2].map(k => at3(pos, idx[i + k])), n = cross(sub(b, a), sub(c, a)); for (let k = 0; k < 3; k++) for (let j = 0; j < 3; j++) nor[idx[i + k] * 3 + j] += n[j]; } }
     const lo = [1 / 0, 1 / 0, 1 / 0], hi = [-1 / 0, -1 / 0, -1 / 0];
     for (let i = 0; i < pos.length; i++) { const k = i % 3; if (pos[i] < lo[k]) lo[k] = pos[i]; if (pos[i] > hi[k]) hi[k] = pos[i]; }
-    const j = p.attributes.JOINTS_0, w = p.attributes.WEIGHTS_0, md = (g.materials || [])[p.material];
-    return {pos, nor, idx, lo, hi, mat: material(md), joints: j === undefined ? null : g.read(j), weights: w === undefined ? null : Float32Array.from(g.read(w)),
+    const j = p.attributes.JOINTS_0, w = p.attributes.WEIGHTS_0, t = p.attributes.TEXCOORD_0, md = (g.materials || [])[p.material];
+    return {pos, nor, idx, lo, hi, uv: t === undefined ? null : g.read(t), mat: material(md), joints: j === undefined ? null : g.read(j), weights: w === undefined ? null : Float32Array.from(g.read(w)),
       key: hash(hash(hash(5381, pos), idx), nor) + JSON.stringify(md || 0)};
   })();
   for (const [i, n] of (g.nodes || []).entries())
@@ -563,13 +572,14 @@ function lights(s, h) {
 // ---- GPU side of a scene
 function vbo(data, target = gl.ARRAY_BUFFER, use = gl.STATIC_DRAW) { const b = gl.createBuffer(); gl.bindBuffer(target, b); gl.bufferData(target, data, use); return b; }
 function upload(s) {
-  s.bufs = []; s.vaos = []; s.texs = []; const keep = b => (s.bufs.push(b), b), done = new Map();
+  s.bufs = []; s.vaos = []; s.texs = []; s.maps = {}; const keep = b => (s.bufs.push(b), b), done = new Map();
   for (const b of s.batches) {
-    const p = b.p; if (!done.has(p)) done.set(p, [keep(vbo(p.pos)), keep(vbo(p.nor))]);
-    const [bp, bn] = done.get(p); b.inst = keep(gl.createBuffer());
+    const p = b.p; if (!done.has(p)) done.set(p, [keep(vbo(p.pos)), keep(vbo(p.nor)), p.uv && keep(vbo(p.uv))]);
+    const [bp, bn, bt] = done.get(p); b.maps = p.uv ? p.mat.maps.map((t, k) => picture(s, t, k !== 1)) : []; b.inst = keep(gl.createBuffer());
     const vao = index => {
       const v = gl.createVertexArray(); s.vaos.push(v); gl.bindVertexArray(v);
       for (const [i, q] of [[0, bp], [1, bn]]) { gl.bindBuffer(gl.ARRAY_BUFFER, q); gl.enableVertexAttribArray(i); gl.vertexAttribPointer(i, 3, gl.FLOAT, false, 0, 0); }
+      if (bt) { gl.bindBuffer(gl.ARRAY_BUFFER, bt); gl.enableVertexAttribArray(8); gl.vertexAttribPointer(8, 2, p.uv instanceof Float32Array ? gl.FLOAT : p.uv instanceof Uint8Array ? gl.UNSIGNED_BYTE : gl.UNSIGNED_SHORT, true, 0, 0); }
       gl.bindBuffer(gl.ARRAY_BUFFER, b.inst);
       for (let i = 0; i < 4; i++) { gl.enableVertexAttribArray(2 + i); gl.vertexAttribPointer(2 + i, i < 3 ? 4 : 2, gl.FLOAT, false, 56, i * 16); gl.vertexAttribDivisor(2 + i, 1); }
       if (b.skin) {
@@ -593,7 +603,22 @@ function upload(s) {
   gl.texParameteri(gl.TEXTURE_CUBE_MAP, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR); gl.texParameteri(gl.TEXTURE_CUBE_MAP, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
   s.dirty = true;
 }
-function free(s) { s.bufs.forEach(b => gl.deleteBuffer(b)); s.vaos.forEach(b => gl.deleteVertexArray(b)); s.texs.forEach(b => gl.deleteTexture(b)); }
+// The texture i of the file, white until its picture is there.
+function picture(s, i, colour) {
+  if (i === undefined) return plain;
+  const id = i + '_' + colour; if (s.maps[id]) return s.maps[id];
+  const t = s.maps[id] = gl.createTexture(), {source, sampler} = s.g.textures[i], q = (s.g.samplers || [])[sampler] || {}; s.texs.push(t);
+  const fill = im => {
+    gl.activeTexture(gl.TEXTURE4); gl.bindTexture(gl.TEXTURE_2D, t); const f = colour ? gl.SRGB8_ALPHA8 : gl.RGBA8;
+    if (!im) { gl.texImage2D(gl.TEXTURE_2D, 0, f, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4).fill(255)); return; }
+    gl.texImage2D(gl.TEXTURE_2D, 0, f, gl.RGBA, gl.UNSIGNED_BYTE, im); gl.generateMipmap(gl.TEXTURE_2D);
+    for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR], [gl.TEXTURE_WRAP_S, q.wrapS || gl.REPEAT], [gl.TEXTURE_WRAP_T, q.wrapT || gl.REPEAT]]) gl.texParameteri(gl.TEXTURE_2D, k, v);
+  };
+  fill(null);
+  createImageBitmap(s.g.picture(source), {premultiplyAlpha: 'none', colorSpaceConversion: 'none'}).then(im => { if (s.texs.includes(t)) { fill(im); s.dirty = true; draw(); } }, () => {});
+  return t;
+}
+function free(s) { s.bufs.forEach(b => gl.deleteBuffer(b)); s.vaos.forEach(b => gl.deleteVertexArray(b)); s.texs.forEach(b => gl.deleteTexture(b)); s.texs = []; }
 function instances(s) { // after anything moved, was hidden, picked or changed
   for (const b of s.batches) {
     const d = []; b.n = 0;
@@ -611,7 +636,8 @@ function instances(s) { // after anything moved, was hidden, picked or changed
 }
 function drawBatch(p, b, lines) {
   if (!b.n) return;
-  gl.activeTexture(gl.TEXTURE3); gl.bindTexture(gl.TEXTURE_2D, b.tex || white); set(p, {skin: b.skin ? 1 : 0});
+  gl.activeTexture(gl.TEXTURE3); gl.bindTexture(gl.TEXTURE_2D, b.tex || white); set(p, {skin: b.skin ? 1 : 0, map: 4, orm: 5, glow: 6});
+  for (let i = 0; i < 3; i++) { gl.activeTexture(gl.TEXTURE4 + i); gl.bindTexture(gl.TEXTURE_2D, b.maps[i] || plain); }
   if (lines && !b.edges) {
     const i = b.p.idx, seen = new Set(), e = [], nv = b.p.pos.length / 3;
     for (let k = 0; k < i.length; k++) { const a = i[k], c = i[k % 3 === 2 ? k - 2 : k + 1], q = Math.min(a, c) * nv + Math.max(a, c); if (i.length > 9e5 || !seen.has(q)) { if (i.length <= 9e5) seen.add(q); e.push(a, c); } }
@@ -674,7 +700,7 @@ function frame(now) {
   if (s.dirty && s.key >= 0) {
     gl.bindFramebuffer(gl.FRAMEBUFFER, sfbo); gl.viewport(0, 0, SM, SM); gl.clear(gl.DEPTH_BUFFER_BIT); gl.useProgram(prog.depth); set(prog.depth, {vp: s.lvp, joints: 3});
     gl.enable(gl.POLYGON_OFFSET_FILL); gl.polygonOffset(2, 4);
-    for (const b of s.batches) if (!b.p.mat.glass && b.p.mat.u.base[3] > .5) drawBatch(prog.depth, b);
+    for (const b of s.batches) if (!b.p.mat.glass) { set(prog.depth, {alpha: b.p.mat.u.alpha, cut: b.p.mat.u.cut}); drawBatch(prog.depth, b); }
     gl.disable(gl.POLYGON_OFFSET_FILL); gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(0, 0, W, H);
   }
   s.dirty = false;
@@ -820,7 +846,8 @@ function chipText() {
   if (!scene) return 'Bob';
   const faces = Object.values(state.parts || {}).reduce((a, p) => a + (p.faces || 0), 0);
   const st = state.status === 'error' ? 'error' : state.status === 'building' ? 'updating' : 'live';
-  return faces ? '● ' + st + ' · ' + big(faces) + ' faces' : '● ' + st + ' · ' + scene.parts.length + ' parts';
+  const modelName = (state.name || '').replace(/\.(pipe|glb)$/i, '') || 'Bob';
+  return faces ? '● ' + modelName + ' · ' + big(faces) + ' faces' : '● ' + modelName + ' · ' + scene.parts.length + ' parts';
 }
 function armChip() {
   clearTimeout(chipTimer);
@@ -855,8 +882,8 @@ function showTime() {
   if (!animMode || !scene) return;
   const end = animEnd(), k = Math.max(0, Math.min(1, end ? clock / end : 0));
   $('scrub').value = k; $('fill').style.width = (k * 100) + '%';
-  if (animMode === 'param') $('readout').textContent = clock.toFixed(2) + 's · F' + (animFrame() + 1) + '/' + param.frames;
-  else $('readout').textContent = clock.toFixed(2) + ' / ' + end.toFixed(2) + ' s';
+  $('readout').textContent = clock.toFixed(2) + ' / ' + end.toFixed(1) + 's';
+  $('readout').title = animMode === 'param' ? 'Frame ' + (animFrame() + 1) + ' of ' + param.frames : '';
   tell({bob: 'time', t: clock, frame: animFrame(), frames: param.frames, fps: param.fps, mode: animMode});
 }
 function ticks() { // tick marks only; the numbers live in one place, the readout above the track
@@ -968,7 +995,7 @@ function clips(s, old, posed) {
 }
 
 // ---- live updates from bob-live
-let state = {}, shownRev = 0, loading = null, busySince = 0, lost = 0;
+let state = {}, shownRev = 0, loading = null, busySince = 0, lost = 0, externalShot = null;
 window.bobLive = {frames: 0, rev: 0, at: 0, fresh: [], get cam() { return goal; }, get scene() { return scene; }, snap, draw};
 function show(buf, rev, posed) {
   const old = scene, s = build(buf, state.hints || {}), first = !old; if (gl) upload(s);
@@ -1016,6 +1043,12 @@ function shot() {
     return;
   }
   shot.t = 0;
+  if (externalShot) { // a picture rendered by the chat agent (kept until a new Render starts)
+    if (img.getAttribute('src') !== externalShot.url) img.src = externalShot.url;
+    img.hidden = false; $('pic').className = '';
+    note.textContent = externalShot.note || 'Rendered by chat';
+    return;
+  }
   if (r.status === 'error') { note.textContent = r.text || r.error || 'The render failed.'; return; }
   if (!r.n) return;
   if (shot.n !== r.n) { shot.n = r.n; img.src = saved ? saved.picture : url('render.png?n=' + r.n); img.hidden = false; }
@@ -1030,6 +1063,12 @@ addEventListener('message', e => {
   } else if (d.bob === 'view') {
     // The shell's Viewer tab always opens on the model; selections (Parts/Wire/Frame/Camera) stay as they are.
     if (!$('shot').hidden) panel('shot', 'render', false);
+  } else if (d.bob === 'preview' && d.url) {
+    // Chat-agent render: update the Render pane content without forcing it open on tab switches.
+    externalShot = {url: d.url, note: d.note || 'Rendered by chat'};
+    $('again').disabled = $('fine').disabled = false;
+    shot();
+    draw();
   } else if (d.bob === 'render') { render(!!d.fine); }
   else if (d.bob === 'jump' && scene && d.name) {
     const n = scene.parts.find(p => p.name === d.name || p.key === d.name || p.path === d.name);
@@ -1037,6 +1076,7 @@ addEventListener('message', e => {
   }
 });
 async function render(fine) {
+  externalShot = null;
   if (saved) { if (innerWidth <= 720) panel('parts', 'bparts', false); panel('shot', 'render', true); return; }
   if (innerWidth <= 720) panel('parts', 'bparts', false); panel('shot', 'render', true); if (state.render && state.render.status === 'busy') return;
   // Freeze and capture exactly what the screen shows at this instant: pause playback, stop pose fetches,
@@ -1057,7 +1097,7 @@ async function render(fine) {
   try { const r = await fetch(url('render'), {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(b)}); if (!r.ok) throw new Error(await r.text()); }
   catch (e) { $('note').textContent = 'The render could not start: ' + e.message; $('pic').className = ''; }
 }
-$('render').onclick = () => $('shot').hidden ? render() : panel('shot', 'render', false);
+$('render').onclick = () => $('shot').hidden ? (externalShot ? panel('shot', 'render', true) : render()) : panel('shot', 'render', false);
 $('xshot').onclick = () => panel('shot', 'render', false); $('again').onclick = () => render(); $('fine').onclick = () => render(true);
 function update(s) {
   const was = state.status; state = s; lost = 0; if (s.status === 'building' && was !== 'building') { busySince = performance.now(); setTimeout(status, 260); }
@@ -1071,7 +1111,7 @@ function update(s) {
 // ---- a page saved with --page: the model is in the file and nothing is loaded
 const saved = $('saved') && JSON.parse($('saved').textContent);
 async function openSaved() {
-  const name = saved.state.name, a = document.createElement('a'); a.href = 'https://github.com/bndrwe/bob'; a.target = '_blank'; a.rel = 'noopener'; a.textContent = 'Bob';
+  const name = saved.state.name, base = String(name || 'Bob').replace(/\.(pipe|glb)$/i, ''), a = document.createElement('a'); a.href = 'https://github.com/bndrwe/bob'; a.target = '_blank'; a.rel = 'noopener'; a.textContent = 'Bob';
   document.querySelector('header b').replaceChildren(a); $('status').hidden = $('again').hidden = $('fine').hidden = true;
   $('render').title = 'Show the path traced picture (R)'; $('render').textContent = document.querySelector('#shot h2').textContent = 'Picture'; $('render').disabled = $('render').hidden = !saved.picture;
   $('hello').textContent = gl ? 'Opening the model' : 'This browser has no WebGL2, which the 3D view needs.' + (saved.picture ? ' The picture shows the model.' : ' Save still works.'); update({...saved.state, rev: 0}); if (!gl && saved.picture) render();
@@ -1081,7 +1121,7 @@ async function openSaved() {
     const zipped = raw.length > 1 && raw[0] === 0x1f && raw[1] === 0x8b;
     const glb = zipped ? await new Response(new Blob([raw]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer() : raw.buffer; delete saved.model;
     $('save').hidden = false;
-    $('save').onclick = () => { const l = document.createElement('a'); l.href = URL.createObjectURL(new Blob([glb], {type: 'model/gltf-binary'})); l.download = name + '.glb'; l.click(); setTimeout(() => URL.revokeObjectURL(l.href), 6e4); };
+    $('save').onclick = () => { const l = document.createElement('a'); l.href = URL.createObjectURL(new Blob([glb], {type: 'model/gltf-binary'})); l.download = base + '.glb'; l.click(); setTimeout(() => URL.revokeObjectURL(l.href), 6e4); };
     if (gl) { state.rev = 1; show(glb, 1); shot(); }
   } catch (e) { console.error(e); $('hello').hidden = false; $('hello').textContent = 'The model could not be shown: ' + e.message; }
 }
@@ -1094,6 +1134,35 @@ if (gl) {
   canvas.addEventListener('webglcontextlost', e => e.preventDefault()); // phones drop it in the background
   canvas.addEventListener('webglcontextrestored', () => { setup(); if (scene) { scene.batches.forEach(b => { b.edges = b.bj = b.bw = null; }); upload(scene); } draw(); });
 }
+// ---- compact anchored tooltip pill (long-press on toolbar buttons) ----
+(() => {
+  const tip = document.getElementById('vtip');
+  let timer = 0, hideT = 0, shown = false, suppress = false;
+  const hide = () => { clearTimeout(timer); clearTimeout(hideT); if (tip) tip.hidden = true; shown = false; };
+  const place = el => {
+    const r = el.getBoundingClientRect();
+    tip.hidden = false; tip.style.left = '0px'; tip.style.top = '0px';
+    const tw = tip.offsetWidth, th = tip.offsetHeight, vw = innerWidth, vh = innerHeight;
+    const below = (r.top + r.height / 2) <= vh / 2;
+    let top = below ? r.bottom + 8 : r.top - th - 8;
+    top = Math.max(10, Math.min(vh - th - 10, top));
+    let left = Math.max(10, Math.min(vw - tw - 10, r.left + r.width / 2 - tw / 2));
+    tip.style.left = Math.round(left) + 'px'; tip.style.top = Math.round(top) + 'px';
+  };
+  const show = el => {
+    if (!el.dataset.tip || !tip) return;
+    shown = true; suppress = true; tip.textContent = el.dataset.tip; place(el);
+    clearTimeout(hideT); hideT = setTimeout(() => { tip.hidden = true; shown = false; }, 2500);
+  };
+  for (const el of document.querySelectorAll('[data-tip]')) {
+    el.addEventListener('pointerdown', () => { suppress = false; clearTimeout(timer); timer = setTimeout(() => show(el), 450); });
+    for (const ev of ['pointerup', 'pointercancel', 'pointerleave']) el.addEventListener(ev, () => { clearTimeout(timer); if (shown) { shown = false; tip.hidden = true; clearTimeout(hideT); } });
+    el.addEventListener('click', e => { if (shown || suppress) { shown = false; suppress = false; hide(); e.preventDefault(); e.stopPropagation(); } }, true);
+    el.addEventListener('contextmenu', e => e.preventDefault());
+  }
+  addEventListener('pointerdown', e => { if (!e.target.closest || !e.target.closest('[data-tip]')) { suppress = false; hide(); } }, true);
+  addEventListener('resize', hide); addEventListener('scroll', hide, true);
+})();
 saved ? openSaved() : connect();
 </script>
 </body>

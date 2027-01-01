@@ -16,7 +16,7 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Condvar, Mutex};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
-const SERVER_VERSION: &str = "0.2.0";
+const SERVER_VERSION: &str = "0.4.0";
 const MODERN: &[&str] = &["2026-07-28"];
 const LEGACY: &[&str] = &["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"];
 const IMAGE_BYTES: usize = 4_000_000;
@@ -587,6 +587,8 @@ struct Shared {
     spec_cache: Mutex<HashMap<String, String>>,
     mcp_lock: Mutex<()>,
     export_lock: Mutex<()>,
+    export_job: Mutex<String>,
+    export_cancel: AtomicBool,
     mcp_enabled: AtomicBool,
     mcp_token: Mutex<String>,
     mcp_rotated: AtomicBool,
@@ -607,8 +609,13 @@ fn default_settings() -> J {
     o.set("autoRun", J::Bool(true));
     o.set("renderCamera", J::S("view".into()));
     o.set("renderSpp", J::Num(16.0));
-    o.set("mcpEnabled", J::Bool(true));
+    o.set("mcpEnabled", J::Bool(false));
     o.set("mcpHideToken", J::Bool(false));
+    // Chat & Export options (Enter key sends, warning confirmation, background rendering)
+    o.set("enterKeySends", J::Bool(false));
+    o.set("askExportWarnings", J::Bool(true));
+    o.set("backgroundRender", J::Bool(false));
+    o.set("modelName", J::S("bob-model".into()));
     o
 }
 
@@ -671,6 +678,23 @@ fn merge_settings(base: &J, incoming: &J) -> J {
     int_range("renderSpp", 1.0, 512.0, &mut out);
     bool_set("mcpEnabled", &mut out);
     bool_set("mcpHideToken", &mut out);
+    bool_set("enterKeySends", &mut out);
+    bool_set("askExportWarnings", &mut out);
+    bool_set("backgroundRender", &mut out);
+    if let Some(s) = get("modelName").as_str() {
+        let clean: String = s
+            .trim()
+            .trim_end_matches(".glb")
+            .trim_end_matches(".pipe")
+            .chars()
+            .filter(|c| !matches!(c, '\\' | '/' | ':' | '*' | '?' | '"' | '<' | '>' | '|') && !c.is_control())
+            .take(60)
+            .collect();
+        out.set(
+            "modelName",
+            J::S(if clean.trim().is_empty() { "bob-model".into() } else { clean.trim().to_string() }),
+        );
+    }
     // Legacy keys (haptics, loop) are intentionally dropped if an old settings file still has them.
     out
 }
@@ -689,6 +713,12 @@ impl Shared {
 
     fn state_json(&self, st: &State) -> J {
         let mut o = Shared::state_json_from(st);
+        if let Some(name) = self.settings.lock().unwrap().get("modelName").and_then(|v| v.as_str()) {
+            let name = name.trim();
+            if !name.is_empty() {
+                o.set("name", J::S(format!("{}.pipe", name)));
+            }
+        }
         let mut m = J::obj();
         let en = self.mcp_enabled.load(Ordering::Relaxed);
         m.set("enabled", J::Bool(en));
@@ -1158,6 +1188,24 @@ fn hints(src: &str) -> J {
                     out.set("frames", J::Num(n.trunc()));
                 }
             }
+            if let Some(s) = num("spp") {
+                if s.is_finite() && s >= 1.0 && s <= 65536.0 {
+                    out.set("spp", J::Num(s.trunc()));
+                }
+            }
+            if let Some(a) = args
+                .iter()
+                .find(|(k, _)| k == "size")
+                .and_then(|(_, v)| v.as_arr())
+            {
+                if a.len() == 2 {
+                    if let (Some(w), Some(h)) = (a[0].as_f64(), a[1].as_f64()) {
+                        if w.is_finite() && h.is_finite() && w >= 16.0 && h >= 16.0 && w <= 8192.0 && h <= 4096.0 {
+                            out.set("size", J::S(format!("{}x{}", w as i64, h as i64)));
+                        }
+                    }
+                }
+            }
             if let Some(f) = num("fps") {
                 if f.is_finite() && f >= 1.0 && f <= 1000.0 {
                     out.set("fps", J::Num(f.trunc()));
@@ -1232,7 +1280,7 @@ fn run_bob(
     timeout_ms: u64,
     register: bool,
 ) -> Result<RunOutcome, String> {
-    run_bob_inner(shared, argv, stdin_data, cwd, timeout_ms, register, None)
+    run_bob_inner(shared, argv, stdin_data, cwd, timeout_ms, register, None, false)
 }
 
 fn run_bob_inner(
@@ -1243,6 +1291,7 @@ fn run_bob_inner(
     timeout_ms: u64,
     register: bool,
     progress: Option<ProgressFn>,
+    cancelable: bool,
 ) -> Result<RunOutcome, String> {
     let exe = bob_exe();
     let mut cmd = std::process::Command::new(&exe);
@@ -1340,6 +1389,13 @@ fn run_bob_inner(
         match status {
             Ok(Some(st)) => break st.code().unwrap_or(1),
             Ok(None) => {
+                if cancelable && shared.export_cancel.load(Ordering::Relaxed) {
+                    kill_child(&handle);
+                    if let Ok(mut c) = handle.lock() {
+                        let _ = c.wait();
+                    }
+                    break 137;
+                }
                 if Instant::now() >= deadline {
                     kill_child(&handle);
                     if let Ok(mut c) = handle.lock() {
@@ -1809,6 +1865,7 @@ fn start_render(shared: &Arc<Shared>, ask: &J) -> Result<(), String> {
             900_000,
             false,
             progress,
+            false,
         );
         done.store(true, Ordering::Relaxed);
         let ms = t0.elapsed().as_millis() as u64;
@@ -1896,6 +1953,69 @@ struct ExportData {
     bytes: Vec<u8>,
     ctype: &'static str,
     filename: &'static str,
+    warnings: Vec<String>,
+}
+
+fn json_warnings(rep: &J) -> Vec<String> {
+    rep.get("warnings")
+        .and_then(|w| w.as_arr())
+        .map(|a| {
+            a.iter()
+                .filter_map(|x| x.as_str().map(|s| s.to_string()))
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+fn collect_warning_lines(out: &RunOutcome) -> Vec<String> {
+    let mut v: Vec<String> = Vec::new();
+    for bytes in [out.stderr.as_bytes(), out.stdout.as_slice()] {
+        let s = String::from_utf8_lossy(bytes);
+        for line in s.lines() {
+            let t = line.trim();
+            let low = t.to_ascii_lowercase();
+            if (low.starts_with("warning:") || low.starts_with("warning ")) && !t.is_empty() {
+                let txt = t.strip_prefix("warning:").unwrap_or(t).trim().to_string();
+                if !txt.is_empty() && !v.iter().any(|x| x == &txt) {
+                    v.push(txt);
+                }
+            }
+        }
+    }
+    v
+}
+
+fn sanitize_model_name(raw: &str) -> String {
+    let mut s = raw.trim().to_string();
+    for ext in [".glb", ".pipe"] {
+        if s.to_ascii_lowercase().ends_with(ext) {
+            s.truncate(s.len() - ext.len());
+        }
+    }
+    let cleaned: String = s
+        .chars()
+        .filter(|c| !matches!(c, '\\' | '/' | ':' | '*' | '?' | '"' | '<' | '>' | '|') && !c.is_control())
+        .take(60)
+        .collect();
+    let cleaned = cleaned.trim().to_string();
+    if cleaned.is_empty() {
+        "bob-model".to_string()
+    } else {
+        cleaned
+    }
+}
+
+fn url_encode_component(s: &str) -> String {
+    let mut out = String::new();
+    for b in s.bytes() {
+        let keep = b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b'.' | b'~');
+        if keep {
+            out.push(b as char);
+        } else {
+            out.push_str(&format!("%{:02X}", b));
+        }
+    }
+    out
 }
 
 fn whole_number(v: &J, name: &str, min: i64, max: i64) -> Result<i64, String> {
@@ -1937,10 +2057,17 @@ fn export_failure(out: &RunOutcome, text: &str) -> Option<String> {
     if out.code == 0 && ok == Some(true) {
         return None;
     }
-    if out.code == 0 && rep.is_none() && out.stderr.trim().is_empty() {
-        // Human-readable Bob output from a successful picture export.
-        let e = out.stderr.trim();
-        if e.is_empty() {
+    if out.code == 0 && rep.is_none() {
+        // Human-readable Bob output from a successful picture export. Non-fatal warnings on
+        // stderr (e.g. "warning: part ... is empty" or material hints) never fail the export.
+        let err = out.stderr.trim();
+        let only_warnings = err.is_empty()
+            || err.lines().all(|l| {
+                let t = l.trim();
+                let low = t.to_ascii_lowercase();
+                t.is_empty() || low.starts_with("warning:") || low.starts_with("warning ")
+            });
+        if only_warnings {
             return None;
         }
     }
@@ -1980,11 +2107,34 @@ fn export_failure(out: &RunOutcome, text: &str) -> Option<String> {
     }
 }
 
-fn set_export_progress(shared: &Arc<Shared>, id: u64, status: &str, pct: f64, text: String, fmt: &str) {
+fn set_export_progress_phase(
+    shared: &Arc<Shared>,
+    id: u64,
+    status: &str,
+    pct: f64,
+    text: String,
+    fmt: &str,
+    phase: &str,
+) {
+    let job = shared.export_job.lock().unwrap().clone();
     shared.put(|st| {
-        let same_active = st.export.get("id").and_then(|v| v.as_f64()) == Some(id as f64)
-            && st.export.str_of("status") == Some("busy")
-            && status == "busy";
+        let cur_id = st.export.get("id").and_then(|v| v.as_f64());
+        let cur_busy = st.export.str_of("status") == Some("busy");
+        let cur_phase = st.export.str_of("phase").unwrap_or("");
+        if status == "busy" {
+            // Only the active export job may update busy progress, and a late render-phase
+            // callback can never overwrite a later phase (encode/save).
+            if cur_busy && cur_id != Some(id as f64) {
+                return;
+            }
+            if cur_id == Some(id as f64) && matches!(cur_phase, "encode" | "save" | "done") {
+                return;
+            }
+            if cur_id == Some(id as f64) && phase == "render" && matches!(cur_phase, "encode" | "save") {
+                return;
+            }
+        }
+        let same_active = cur_id == Some(id as f64) && cur_busy && status == "busy";
         let prev = if same_active {
             st.export.get("pct").and_then(|v| v.as_f64()).unwrap_or(0.0)
         } else {
@@ -1993,12 +2143,19 @@ fn set_export_progress(shared: &Arc<Shared>, id: u64, status: &str, pct: f64, te
         let p = if status == "busy" { pct.max(prev) } else { pct };
         let mut o = J::obj();
         o.set("id", J::Num(id as f64));
+        o.set("job", J::S(job));
+        o.set("phase", J::S(phase.to_string()));
         o.set("status", J::S(status.to_string()));
         o.set("pct", J::Num(p.round().clamp(0.0, 100.0)));
         o.set("text", J::S(text));
         o.set("format", J::S(fmt.to_string()));
         st.export = o;
     });
+}
+
+fn set_export_progress(shared: &Arc<Shared>, id: u64, status: &str, pct: f64, text: String, fmt: &str) {
+    let phase = if status == "busy" { "render" } else { "done" };
+    set_export_progress_phase(shared, id, status, pct, text, fmt, phase);
 }
 
 fn export_progress_active(shared: &Shared, id: u64) -> bool {
@@ -2035,7 +2192,12 @@ fn base64_encode(data: &[u8]) -> String {
 }
 
 /// One self-contained HTML page: the viewer, the GLB model, and no network access.
-fn export_html_page(shared: &Arc<Shared>, script: &str, id: u64) -> Result<Vec<u8>, String> {
+fn export_html_page(
+    shared: &Arc<Shared>,
+    script: &str,
+    id: u64,
+    model_name: &str,
+) -> Result<(Vec<u8>, Vec<String>), String> {
     set_export_progress(
         shared,
         id,
@@ -2085,17 +2247,22 @@ fn export_html_page(shared: &Arc<Shared>, script: &str, id: u64) -> Result<Vec<u
         "Packing the standalone HTML viewer…".into(),
         "html",
     );
-    let parts = parse_json(text.trim())
-        .ok()
+    let rep = parse_json(text.trim()).ok();
+    let parts = rep
+        .as_ref()
         .and_then(|r| r.get("parts").cloned())
         .unwrap_or_else(|| J::obj());
+    let warnings = rep.as_ref().map(json_warnings).unwrap_or_default();
     let mut st = J::obj();
-    st.set("name", J::S("scene.pipe".into()));
+    st.set("name", J::S(model_name.to_string()));
     st.set("status", J::S("ok".into()));
     st.set("error", J::Null);
     st.set("rev", J::Num(0.0));
     st.set("parts", parts);
-    st.set("warnings", J::A(Vec::new()));
+    st.set(
+        "warnings",
+        J::A(warnings.iter().map(|w| J::S(w.clone())).collect()),
+    );
     st.set("hints", hints(script));
     let mut data = J::obj();
     data.set("state", st);
@@ -2111,11 +2278,29 @@ fn export_html_page(shared: &Arc<Shared>, script: &str, id: u64) -> Result<Vec<u
         json
     );
     let page = page.replacen("<script>", &inject, 1);
-    Ok(page.into_bytes())
+    let safe_title = model_name
+        .replace('&', "&amp;")
+        .replace('<', "&lt;")
+        .replace('>', "&gt;");
+    let page = page.replacen(
+        "<title>Bob live preview</title>",
+        &format!("<title>{} - Bob 3D</title>", safe_title),
+        1,
+    );
+    Ok((page.into_bytes(), warnings))
 }
 
 fn export_media(shared: &Arc<Shared>, ask: &J) -> Result<ExportData, String> {
     let _guard = shared.export_lock.lock().unwrap();
+    shared.export_cancel.store(false, Ordering::Relaxed);
+    {
+        let job = match ask.get("job") {
+            Some(J::S(s)) => s.clone(),
+            Some(v) if v.as_f64().is_some() => v.to_json(),
+            _ => String::new(),
+        };
+        *shared.export_job.lock().unwrap() = job;
+    }
     let fmt = ask
         .str_of("format")
         .ok_or("missing format")?
@@ -2142,15 +2327,32 @@ fn export_media(shared: &Arc<Shared>, ask: &J) -> Result<ExportData, String> {
     if script.trim().is_empty() {
         return Err("there is no script to export".into());
     }
+    let model_name = {
+        let from_ask = ask.str_of("name").map(|s| sanitize_model_name(s)).filter(|s| !s.is_empty());
+        match from_ask {
+            Some(n) => n,
+            None => {
+                let s = shared
+                    .settings
+                    .lock()
+                    .unwrap()
+                    .get("modelName")
+                    .and_then(|v| v.as_str())
+                    .map(|s| sanitize_model_name(s))
+                    .unwrap_or_default();
+                if s.is_empty() { "bob-model".to_string() } else { s }
+            }
+        }
+    };
 
     let id = shared.out_count.fetch_add(1, Ordering::Relaxed) + 1;
     let label = ext.to_uppercase();
     let tmp = next_out(shared, ext);
     if ext == "html" {
-        return match export_html_page(shared, &script, id) {
-            Ok(page) => {
+        return match export_html_page(shared, &script, id, &model_name) {
+            Ok((page, warnings)) => {
                 set_export_progress(shared, id, "ok", 100.0, "HTML viewer ready.".into(), "html");
-                Ok(ExportData { bytes: page, ctype, filename })
+                Ok(ExportData { bytes: page, ctype, filename, warnings })
             }
             Err(e) => {
                 set_export_progress(shared, id, "error", 0.0, format!("HTML viewer failed: {}", e), "html");
@@ -2248,7 +2450,9 @@ fn export_media(shared: &Arc<Shared>, ask: &J) -> Result<ExportData, String> {
         format!("Building {} geometry…", label)
     };
     set_export_progress(shared, id, "busy", if is_picture { 5.0 } else { 10.0 }, start_text, ext);
-    {
+    // Multi-frame picture exports (GIF/Y4M) report frame-accurate progress from Bob's own
+    // "frame k/n" lines; only single-shot work uses the estimate thread.
+    if !(is_picture && ext != "png") {
         let d2 = done.clone();
         let sh = shared.clone();
         let kind = kind_text.to_string();
@@ -2272,38 +2476,44 @@ fn export_media(shared: &Arc<Shared>, ask: &J) -> Result<ExportData, String> {
                 let pct = base + span * frac;
                 let text = if is_pic {
                     if el < 260.0 {
-                        format!("Preparing {} render…", kind)
+                        format!("Preparing {} render.", kind)
                     } else if multi {
-                        format!("Rendering {}…", kind)
+                        format!("Rendering {}.", kind)
                     } else {
-                        format!("Rendering {}{}…", kind, size_desc)
+                        format!("Rendering {}{}.", kind, size_desc)
                     }
                 } else if frac < 0.55 {
-                    format!("Building {} geometry…", lb)
+                    format!("Building {} geometry.", lb)
                 } else {
-                    format!("Writing {} file…", lb)
+                    format!("Writing {} file.", lb)
                 };
                 set_export_progress(&sh, id, "busy", pct, text, &fmt);
             }
         });
     }
+    let export_t0 = Instant::now();
     let progress: Option<ProgressFn> = if is_picture {
         let sh = shared.clone();
         let lb = label.clone();
+        let fmt = ext.to_string();
+        let frame_mode = ext != "png";
         Some(Arc::new(move |line: &str| {
             let line = line.trim();
             if let Some((k, n)) = parse_frame_line(line) {
-                let pct = 8.0 + 84.0 * (k as f64 / n as f64);
-                let text = if k >= n {
-                    format!("Encoding {}…", lb)
-                } else {
-                    format!("Rendering {} frame {} of {}…", lb, k, n)
-                };
-                set_export_progress(&sh, id, "busy", pct, text, &lb.to_lowercase());
+                let el = export_t0.elapsed().as_secs_f64();
+                let eta = if k > 0 { el * (n.saturating_sub(k)) as f64 / k as f64 } else { 0.0 };
+                let pct = 100.0 * (k as f64) / (n as f64);
+                let text = format!(
+                    "Rendering frames {}/{} ({:.1}s · ETA {:.1}s)",
+                    k, n, el, eta.max(0.0)
+                );
+                set_export_progress_phase(&sh, id, "busy", pct, text, &fmt, "render");
+            } else if frame_mode {
+                // Frame-accurate mode: only Bob's frame lines update the bar.
             } else if line.starts_with("render ") {
-                set_export_progress(&sh, id, "busy", 95.0, format!("Encoding {}…", lb), &lb.to_lowercase());
+                set_export_progress(&sh, id, "busy", 95.0, format!("Encoding {}.", lb), &lb.to_lowercase());
             } else if line.starts_with("wrote ") {
-                set_export_progress(&sh, id, "busy", 99.0, format!("Saving {}…", lb), &lb.to_lowercase());
+                set_export_progress(&sh, id, "busy", 99.0, format!("Saving {}.", lb), &lb.to_lowercase());
             }
         }))
     } else {
@@ -2318,16 +2528,31 @@ fn export_media(shared: &Arc<Shared>, ask: &J) -> Result<ExportData, String> {
         timeout_ms,
         false,
         progress,
+        true,
     );
     done.store(true, Ordering::Relaxed);
+    if shared.export_cancel.load(Ordering::Relaxed) {
+        let _ = std::fs::remove_file(&tmp);
+        set_export_progress_phase(shared, id, "cancelled", 0.0, "Export cancelled.".into(), ext, "done");
+        return Err("export cancelled".into());
+    }
     let out = match result {
         Ok(o) => o,
         Err(e) => {
             let _ = std::fs::remove_file(&tmp);
+            if shared.export_cancel.load(Ordering::Relaxed) {
+                set_export_progress_phase(shared, id, "cancelled", 0.0, "Export cancelled.".into(), ext, "done");
+                return Err("export cancelled".into());
+            }
             set_export_progress(shared, id, "error", 0.0, format!("{} failed: {}", kind_text, e), ext);
             return Err(e);
         }
     };
+    if shared.export_cancel.load(Ordering::Relaxed) {
+        let _ = std::fs::remove_file(&tmp);
+        set_export_progress_phase(shared, id, "cancelled", 0.0, "Export cancelled.".into(), ext, "done");
+        return Err("export cancelled".into());
+    }
     let text = String::from_utf8_lossy(&out.stdout).into_owned();
     if let Some(msg) = export_failure(&out, &text) {
         let _ = std::fs::remove_file(&tmp);
@@ -2350,10 +2575,19 @@ fn export_media(shared: &Arc<Shared>, ask: &J) -> Result<ExportData, String> {
         return Err(e);
     }
     set_export_progress(shared, id, "ok", 100.0, format!("{} ready.", kind_text), ext);
+    let mut warnings = collect_warning_lines(&out);
+    if let Ok(rep) = parse_json(text.trim()) {
+        for w in json_warnings(&rep) {
+            if !warnings.iter().any(|x| x == &w) {
+                warnings.push(w);
+            }
+        }
+    }
     Ok(ExportData {
         bytes,
         ctype,
         filename,
+        warnings,
     })
 }
 
@@ -3757,15 +3991,33 @@ fn route(shared: &Arc<Shared>, req: &Req, stream: &mut TcpStream) -> std::io::Re
                 ),
             }
         }
+        ("POST", "/export/cancel") => {
+            shared.export_cancel.store(true, Ordering::Relaxed);
+            let busy = shared.st.lock().unwrap().export.str_of("status") == Some("busy");
+            let body = format!("{{\"ok\":true,\"cancelling\":{}}}", if busy { "true" } else { "false" });
+            write_response(
+                stream,
+                200,
+                "application/json",
+                body.as_bytes(),
+                &[],
+                req.keep_alive,
+                false,
+            )
+        }
         ("POST", "/export") => {
             let body = String::from_utf8_lossy(&req.body).into_owned();
             let result = parse_json(&body).and_then(|p| export_media(shared, &p));
             match result {
                 Ok(data) => {
                     let disp = format!("attachment; filename=\"{}\"", data.filename);
+                    let warn_json = J::A(data.warnings.iter().map(|w| J::S(w.clone())).collect()).to_json();
+                    let warn_hdr = url_encode_component(&warn_json);
                     let extra = [
                         ("Content-Disposition", disp.as_str()),
                         ("X-Bob-Filename", data.filename),
+                        ("X-Bob-Warnings", warn_hdr.as_str()),
+                        ("Access-Control-Expose-Headers", "X-Bob-Filename, X-Bob-Warnings"),
                     ];
                     write_response(
                         stream,
@@ -3979,7 +4231,7 @@ pub fn run(args: &[String]) {
             settings = merge_settings(&default_settings(), &saved);
         }
     }
-    let mcp_on = settings.get("mcpEnabled").and_then(|v| v.as_bool()).unwrap_or(true);
+    let mcp_on = settings.get("mcpEnabled").and_then(|v| v.as_bool()).unwrap_or(false);
 
     let shared = Arc::new(Shared {
         st: Mutex::new(State {
@@ -4006,6 +4258,8 @@ pub fn run(args: &[String]) {
         spec_cache: Mutex::new(HashMap::new()),
         mcp_lock: Mutex::new(()),
         export_lock: Mutex::new(()),
+        export_job: Mutex::new(String::new()),
+        export_cancel: AtomicBool::new(false),
         mcp_enabled: AtomicBool::new(mcp_on),
         mcp_token: Mutex::new(key),
         mcp_rotated: AtomicBool::new(false),

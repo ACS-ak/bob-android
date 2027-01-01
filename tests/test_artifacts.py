@@ -101,6 +101,18 @@ class TestBobAndroidArtifacts(unittest.TestCase):
                         self.assertIn("/system/bin/linker64", interps)
                         for align in loads:
                             self.assertGreaterEqual(align, 0x4000)
+                    # v0.4.0 host classes: chat agent, SAF storage, background render/MCP services + their permissions
+                    dex = zf.read("classes.dex")
+                    for cls in (b"Ldev/bobdroid/bob/ChatAgent;", b"Ldev/bobdroid/bob/Storage;", b"Ldev/bobdroid/bob/BobRenderService;",
+                                b"Ldev/bobdroid/bob/BobMcpService;", b"Ldev/bobdroid/bob/MainActivity;"):
+                        self.assertIn(cls, dex, f"{apk_name}: missing {cls!r} in classes.dex")
+                    manifest = zf.read("AndroidManifest.xml")
+                    # aapt2 stores manifest strings in a UTF-16LE string pool
+                    for token in ("RECORD_AUDIO", "POST_NOTIFICATIONS", "FOREGROUND_SERVICE_DATA_SYNC", "BobRenderService",
+                                  "BobMcpService", "foregroundServiceType", "text/html"):
+                        self.assertIn(token.encode("utf-16le"), manifest, f"{apk_name}: missing {token!r} in AndroidManifest.xml")
+                    for token in (b"com.android.htmlviewer", b"__renderCancelled", b"__bobStorage", b"__bobVoice", b"__bobAttachment"):
+                        self.assertIn(token, dex, f"{apk_name}: missing {token!r} in classes.dex")
 
 
 if __name__ == "__main__":

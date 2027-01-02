@@ -132,7 +132,7 @@ final class ChatAgent {
     static final class Config {
         String provider = "gemini";
         String geminiKey = "";
-        String geminiModel = "gemini-2.5-flash";
+        String geminiModel = "gemini-helium";
         String geminiBase = "";
         String openaiBase = "";
         String openaiKey = "";
@@ -143,7 +143,7 @@ final class ChatAgent {
         Config c = new Config();
         c.provider = prefs.getString("provider", "gemini");
         c.geminiKey = prefs.getString("gemini_key", "");
-        c.geminiModel = prefs.getString("gemini_model", "gemini-2.5-flash");
+        c.geminiModel = prefs.getString("gemini_model", "gemini-helium");
         c.geminiBase = prefs.getString("gemini_base", "");
         c.openaiBase = prefs.getString("openai_base", "");
         c.openaiKey = prefs.getString("openai_key", "");
@@ -275,6 +275,10 @@ final class ChatAgent {
         activeTitle = "";
         activeModel = "";
         activeProvider = "";
+        // A new chat starts with a clean project snapshot and the default model name.
+        currentScript = "";
+        storage.savePipe("");
+        setModelName("bob-model");
     }
 
     String getActiveChatId() { return activeChatId; }
@@ -436,6 +440,9 @@ final class ChatAgent {
             if (title.length() > 80) title = title.substring(0, 80);
             String model = o.optString("model", "").trim();
             String script = o.optString("script", "");
+            String appModel = sanitizeModelName(o.optString("appModel", ""));
+            if (appModel.isEmpty()) appModel = modelName;
+            else if (!appModel.equals(modelName)) setModelName(appModel);
             JSONArray msgs = o.optJSONArray("messages");
             if (msgs == null) msgs = new JSONArray();
             Config cfg = loadConfig();
@@ -458,7 +465,8 @@ final class ChatAgent {
                 activeTitle = title;
                 activeModel = aiModel;
                 activeProvider = prov;
-                if (!script.isEmpty()) currentScript = script;
+                // The chat's own script is authoritative, including a deliberately empty one.
+                currentScript = script;
                 storage.savePipe(currentScript);
                 JSONArray arr = loadChatsLocked();
                 JSONObject entry = findChat(arr, id);
@@ -468,7 +476,7 @@ final class ChatAgent {
                 entry.put("ts", System.currentTimeMillis());
                 entry.put("model", aiModel);
                 entry.put("provider", prov);
-                entry.put("appModel", modelName);
+                entry.put("appModel", appModel);
                 entry.put("script", script);
                 entry.put("messages", msgs);
                 if (haveTurns) entry.put("history", hist);
@@ -576,7 +584,7 @@ final class ChatAgent {
                 if (msgs != null) activeUiJson = msgs.toString();
                 currentScript = entry.optString("script", "");
                 String appModel = entry.optString("appModel", "");
-                if (!appModel.isEmpty()) setModelName(appModel);
+                if (!appModel.isEmpty()) setModelName(appModel); else setModelName("bob-model");
                 activeId = "";
                 active = null;
                 JSONObject chat = new JSONObject();
@@ -585,8 +593,9 @@ final class ChatAgent {
                 chat.put("ts", entry.optLong("ts", 0));
                 chat.put("model", activeModel);
                 chat.put("provider", activeProvider);
-                chat.put("appModel", appModel);
+                chat.put("appModel", entry.optString("appModel", ""));
                 chat.put("script", currentScript);
+                chat.put("thumb", entry.optString("thumb", ""));
                 chat.put("messages", msgs != null ? msgs : new JSONArray());
                 JSONObject r = new JSONObject();
                 r.put("ok", true);
@@ -631,6 +640,21 @@ final class ChatAgent {
             } catch (Exception e) {
                 try { return new JSONObject().put("ok", false).put("error", safeMsg(e)).toString(); } catch (JSONException ignored) { return "{\"ok\":false}"; }
             }
+        }
+    }
+
+    /** Stores the thumbnail filename on a saved chat entry (called after a render preview is saved). */
+    void setChatThumb(String chatId, String fileName) {
+        if (chatId == null || chatId.trim().isEmpty() || fileName == null || fileName.trim().isEmpty()) return;
+        synchronized (chatsLock) {
+            try {
+                JSONArray arr = loadChatsLocked();
+                JSONObject entry = findChat(arr, chatId);
+                if (entry == null) return;
+                entry.put("thumb", fileName);
+                upsertChatLocked(arr, entry, storage);
+                writeChatsLocked(arr);
+            } catch (Exception ignored) { }
         }
     }
 
@@ -750,7 +774,7 @@ final class ChatAgent {
             JSONObject out = new JSONObject();
             out.put("ok", true);
             out.put("models", models);
-            if (names.contains("gemini-2.5-flash")) out.put("default", "gemini-2.5-flash");
+            if (names.contains("gemini-helium")) out.put("default", "gemini-helium");
             return out.toString();
         } catch (Exception e) {
             return modelsError(0, safeMsg(e)).toString();
@@ -775,6 +799,8 @@ final class ChatAgent {
     void send(String id, String text, String script, JSONArray attachments, String chatId) {
         CancelToken old = active;
         if (old != null) old.cancel();
+        // script == null means a brand-new chat: do not attach or overwrite the editor script.
+        final boolean attachScript = script != null;
         if (script != null) {
             currentScript = script;
             storage.savePipe(script);
@@ -811,7 +837,7 @@ final class ChatAgent {
             emitDone(id, token, true);
             return;
         }
-        Thread worker = new Thread(() -> runAgent(id, msg, cfg, token, atts), "bob-chat-agent");
+        Thread worker = new Thread(() -> runAgent(id, msg, cfg, token, atts, attachScript), "bob-chat-agent");
         worker.setDaemon(true);
         worker.start();
     }
@@ -952,7 +978,7 @@ final class ChatAgent {
                 + "\n--- END Bob core reference ---";
     }
 
-    private void runAgent(String id, String userText, Config cfg, CancelToken token, List<Attachment> atts) {
+    private void runAgent(String id, String userText, Config cfg, CancelToken token, List<Attachment> atts, boolean attachScript) {
         try {
             if (!configured(cfg)) {
                 emitError(id, "not_configured", "No chat provider is configured. Open Provider settings and add a Gemini or OpenAI-compatible key and model.", true);
@@ -968,13 +994,15 @@ final class ChatAgent {
                 u.role = "user";
                 u.text = userText;
                 if (atts != null) u.attachments = new ArrayList<>(atts);
-                if (currentScript != null && !currentScript.trim().isEmpty()) {
+                if (attachScript && currentScript != null && !currentScript.trim().isEmpty()) {
                     u.text += "\n\n[Current editor script]\n" + currentScript;
                 }
                 turns.add(u);
             }
             persistActive();
             int rounds = 0;
+            // Dedupe cache lives for the whole user turn: identical (tool, canonical args) calls are short-circuited.
+            java.util.Map<String, ToolResult> dedupeCache = new java.util.HashMap<>();
             while (true) {
                 if (token.cancelled) throw new Cancelled();
                 List<Turn> snapshot;
@@ -1028,8 +1056,6 @@ final class ChatAgent {
                     emitDone(id, token, false);
                     return;
                 }
-                // Dedupe cache: (toolName, canonicalArgsJson) -> ToolResult
-                java.util.Map<String, ToolResult> dedupeCache = new java.util.HashMap<>();
                 for (Tc call : a.calls) {
                     if (token.cancelled) throw new Cancelled();
                     JSONObject start = new JSONObject();
@@ -1037,12 +1063,11 @@ final class ChatAgent {
                     start.put("callId", call.id);
                     start.put("name", call.name);
                     emit(id, start);
-                    // Canonicalize args for dedupe key
-                    String argsJson = call.args == null ? "{}" : call.args.toString();
-                    String dedupeKey = call.name + "|" + argsJson;
+                    // Dedupe key: tool name + canonical (order-independent) JSON of its arguments.
+                    String dedupeKey = (call.name == null ? "" : call.name) + "|" + canonicalJson(call.args == null ? new JSONObject() : call.args);
                     ToolResult tr = dedupeCache.get(dedupeKey);
                     if (tr != null) {
-                        // Duplicate call: reuse cached result
+                        // Duplicate call in the same turn: reuse the cached result without re-running the tool.
                         try {
                             JSONObject dup = new JSONObject();
                             dup.put("type", "tool_done");
@@ -1051,12 +1076,8 @@ final class ChatAgent {
                             dup.put("ok", tr.ok);
                             dup.put("summary", tr.summary + " (cached)");
                             dup.put("detail", tr.detail == null ? "" : tr.detail);
-                            if (tr.extra != null) {
-                                for (java.util.Iterator<String> it = tr.extra.keys(); it.hasNext(); ) {
-                                    String k = it.next();
-                                    dup.put(k, tr.extra.get(k));
-                                }
-                            }
+                            // Do not replay UI side effects (script/image/export/modelName) for a short-circuited call.
+                            if (tr.extra != null && tr.extra.has("warnings")) dup.put("warnings", tr.extra.get("warnings"));
                             emit(id, dup);
                         } catch (Exception ignored) { }
                         Turn tool = new Turn();
@@ -1396,7 +1417,7 @@ final class ChatAgent {
         }
         body.put("contents", contents);
         body.put("tools", new JSONArray().put(new JSONObject().put("functionDeclarations", geminiTools())));
-        String model = cfg.geminiModel.isEmpty() ? "gemini-2.5-flash" : cfg.geminiModel;
+        String model = cfg.geminiModel.isEmpty() ? "gemini-helium" : cfg.geminiModel;
         if (model.startsWith("models/")) model = model.substring("models/".length());
         String url = geminiBase(cfg) + "/models/" + model + ":generateContent";
         java.util.HashMap<String, String> headers = new java.util.HashMap<>();
@@ -2010,6 +2031,37 @@ final class ChatAgent {
 
     private static String prettyJson(JSONObject o) {
         try { return o.toString(2); } catch (JSONException e) { return o.toString(); }
+    }
+
+    /** Order-independent JSON serialization used for tool-call deduplication within a turn. */
+    private static String canonicalJson(Object v) {
+        if (v == null || v == JSONObject.NULL) return "null";
+        if (v instanceof JSONObject) {
+            JSONObject o = (JSONObject) v;
+            java.util.TreeSet<String> keys = new java.util.TreeSet<>();
+            java.util.Iterator<String> it = o.keys();
+            while (it.hasNext()) keys.add(it.next());
+            StringBuilder sb = new StringBuilder("{");
+            boolean first = true;
+            for (String k : keys) {
+                if (!first) sb.append(',');
+                first = false;
+                sb.append(JSONObject.quote(k)).append(':').append(canonicalJson(o.opt(k)));
+            }
+            return sb.append('}').toString();
+        }
+        if (v instanceof JSONArray) {
+            JSONArray a = (JSONArray) v;
+            StringBuilder sb = new StringBuilder("[");
+            for (int i = 0; i < a.length(); i++) {
+                if (i > 0) sb.append(',');
+                sb.append(canonicalJson(a.opt(i)));
+            }
+            return sb.append(']').toString();
+        }
+        if (v instanceof String) return JSONObject.quote((String) v);
+        if (v instanceof Number || v instanceof Boolean) return v.toString();
+        return JSONObject.quote(v.toString());
     }
 
     private ToolResult doRender(Tc call, JSONObject a, File cache, CancelToken token) throws Exception {

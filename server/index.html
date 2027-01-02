@@ -23,22 +23,23 @@
     body { background: #121216; color: #e6e6e8; }
   }
   header {
-    display: flex; align-items: center; gap: 8px;
-    padding: 10px 12px; border-bottom: 1px solid #8883; min-height: 56px;
+    display: flex; align-items: center; gap: 6px;
+    padding: 6px 8px; border-bottom: 1px solid #8883; min-height: 48px;
   }
-  .tabs { display: flex; gap: 8px; flex: none; min-width: 0; }
+  .tabs { display: flex; align-items: center; gap: 4px; flex: none; min-width: 0; }
   .tab {
-    font: inherit; font-size: 13.5px; padding: 12px 14px; text-align: center; border-radius: 10px;
+    display: inline-flex; align-items: center; justify-content: center;
+    font: inherit; font-size: 12.5px; padding: 0 9px; text-align: center; border-radius: 8px;
     border: 1px solid #8884; background: transparent; color: inherit; cursor: pointer; white-space: nowrap;
-    min-height: 48px;
+    height: 36px; line-height: 1;
   }
   .tab.active { background: #0f766e; border-color: #0f766e; color: #fff; font-weight: 600; }
-  .tab.icon { display: inline-flex; align-items: center; justify-content: center; width: 44px; min-width: 44px; height: 44px; padding: 0; }
-  .tab.icon svg { width: 22px; height: 22px; display: block; fill: currentColor; }
-  #statuswrap { flex: 1; min-width: 0; display: flex; align-items: center; justify-content: flex-end; }
+  .tab.icon { width: 36px; min-width: 36px; height: 36px; padding: 0; }
+  .tab.icon svg { width: 18px; height: 18px; display: block; fill: currentColor; }
+  #statuswrap { flex: 1 1 auto; min-width: 0; display: flex; align-items: center; justify-content: flex-end; }
   .status-pill {
-    display: inline-flex; align-items: center; gap: 5px; min-width: 0; max-width: 100%;
-    padding: 4px 9px; border-radius: 99px; border: 1px solid #8883; background: #0000000a;
+    display: inline-flex; align-items: center; justify-content: center; gap: 5px; min-width: 0; max-width: 100%;
+    height: 36px; padding: 0 9px; border-radius: 99px; border: 1px solid #8883; background: #0000000a;
   }
   @media (prefers-color-scheme: dark) { .status-pill { background: #ffffff0d; } }
   #dot { width: 8px; height: 8px; border-radius: 50%; background: #888; flex: none; }
@@ -47,7 +48,7 @@
   #dot.error { background: #dc2626; }
   .sdot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; flex: none; background: #888; }
   .sdot.ok { background: #16a34a; } .sdot.warn { background: #d97706; } .sdot.err { background: #dc2626; }
-  #status { color: #666; font-size: 11.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; font-variant-numeric: tabular-nums; }
+  #status { color: #666; font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; font-variant-numeric: tabular-nums; }
   @media (prefers-color-scheme: dark) { #status { color: #a2a2ab; } }
   /* Anchored tooltip pill: compact, never intercepts touches, sits above bottom bars / below top bars. */
   #tgl-help {
@@ -208,21 +209,32 @@
   @media (prefers-color-scheme: dark) { #files-list .share { color: #2dd4bf; } }
 
   /* Chat pane */
-  #chatwrap { min-height: 0; }
+  #chatwrap { min-height: 0; position: relative; }
   .chat-head { display: flex; align-items: center; gap: 6px; padding: 6px 10px; border-bottom: 1px solid #8882; flex: none; }
   #chat-title { flex: 1; min-width: 0; font-weight: 600; font-size: 13px; color: #555; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   @media (prefers-color-scheme: dark) { #chat-title { color: #bbb; } }
   .cbtn { font: inherit; font-size: 12px; padding: 5px 9px; border-radius: 8px; border: 1px solid #8884; background: transparent; color: inherit; cursor: pointer; white-space: nowrap; }
   .cbtn:disabled { opacity: .5; cursor: default; }
-  #chat-config { position: fixed; inset: 0; z-index: 55; display: none; flex-direction: column; background: rgba(18,18,22,0.92); backdrop-filter: blur(4px); }
+  #chat-config {
+    position: absolute; inset: 0; z-index: 60; display: none;
+    align-items: center; justify-content: center; padding: 10px;
+    background: rgba(13, 15, 18, 0.78); backdrop-filter: blur(4px); -webkit-backdrop-filter: blur(4px);
+  }
   #chat-config.open { display: flex; }
-  .chat-setup { max-width: 560px; margin: 0 auto; width: 100%; display: flex; flex-direction: column; gap: 10px; padding: env(safe-area-inset-top, 0px) 12px calc(12px + env(safe-area-inset-bottom, 0px)); overflow-y: auto; }
-  @media (prefers-color-scheme: light) { #chat-config { background: rgba(246,247,249,0.95); } .chat-setup { background: transparent; } }
-  .chat-setup { max-width: 560px; margin: 0 auto; display: flex; flex-direction: column; gap: 10px; }
+  .chat-setup {
+    width: 100%; max-width: 560px; max-height: 100%; overflow-y: auto; -webkit-overflow-scrolling: touch;
+    display: flex; flex-direction: column; gap: 10px;
+    padding: 14px; border-radius: 16px; background: #f6f7f9; color: #18181c;
+    box-shadow: 0 12px 40px #0008;
+  }
+  .chat-setup > * { flex: none; }
+  @media (prefers-color-scheme: dark) { .chat-setup { background: #18181e; color: #e6e6e8; } }
   .chat-setup h2 { margin: 0; font-size: 15px; }
   .chat-setup .fields label { gap: 4px; }
   .chat-setup .fields input, .chat-setup .fields select { font-size: 13.5px; padding: 8px 9px; }
-  .chat-setup .note { font-size: 11.5px; color: #777; }
+  .chat-setup .note { font-size: 11.5px; color: #666; }
+  @media (prefers-color-scheme: dark) { .chat-setup .note { color: #9a9aa5; } }
+  .chat-setup .row .btn { flex: 1; padding: 10px 12px; }
   #cfg-msg { font-size: 12px; color: #dc2626; min-height: 14px; }
   #chat-log { flex: 1; min-height: 0; overflow-y: auto; padding: 10px 10px 6px; display: flex; flex-direction: column; gap: 8px; -webkit-user-select: text; user-select: text; }
   .cmsg { max-width: 94%; padding: 8px 10px; border-radius: 12px; font-size: 13.5px; line-height: 1.45; white-space: pre-wrap; overflow-wrap: anywhere; }
@@ -241,8 +253,14 @@
   .tstrip .sumtext { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .tstrip.err summary { color: #b91c1c; }
   @media (prefers-color-scheme: dark) { .tstrip.err summary { color: #fca5a5; } }
-  .tstrip pre { margin: 2px 0 8px; max-height: 220px; overflow: auto; font-size: 11.5px; background: #0002; padding: 6px 8px; }
+  .tstrip pre { margin: 2px 0 8px; max-height: 220px; overflow: auto; font-size: 11.5px; background: #0002; padding: 6px 8px; white-space: pre-wrap; }
+  .tstrip pre .warnbox { margin: 0 0 8px; padding: 6px 8px; background: #fef3c7; border: 1px solid #f59e0b; border-radius: 6px; }
+  @media (prefers-color-scheme: dark) { .tstrip pre .warnbox { background: #451a03; border-color: #92400e; } }
+  .tstrip pre .warnbox .dl { display: block; }
   .tstrip pre .dl { display: block; }
+  .cmsg.assistant ul { margin: 4px 0 4px 18px; padding: 0; }
+  .cmsg.assistant code { font: 12px ui-monospace, Menlo, Consolas, monospace; background: #00000012; padding: 1px 4px; border-radius: 4px; }
+  @media (prefers-color-scheme: dark) { .cmsg.assistant code { background: #ffffff14; } }
   .tstrip pre .dl.warn { color: #b45309; }
   .tstrip pre .dl.err { color: #b91c1c; }
   .tstrip pre .dl.ok { color: #15803d; }
@@ -263,7 +281,7 @@
   .cerror .ebody summary { cursor: pointer; font-size: 11.5px; font-weight: 600; }
   .cerror .ebody pre { margin: 4px 0 0; max-height: 220px; overflow: auto; font-size: 11px; background: #00000012; color: inherit; padding: 6px 8px; }
   /* Gemini-style composer pill */
-  .chat-composer { display: flex; flex-direction: column; gap: 6px; padding: 8px 8px calc(8px + env(safe-area-inset-bottom, 0px)); border-top: 1px solid #8883; flex: none; }
+  .chat-composer { position: relative; z-index: 1; display: flex; flex-direction: column; gap: 6px; padding: 8px 8px calc(8px + env(safe-area-inset-bottom, 0px)); border-top: 1px solid #8883; flex: none; }
   #chat-atts { display: flex; flex-wrap: wrap; gap: 6px; padding: 0 2px; }
   .att-chip {
     display: inline-flex; align-items: center; gap: 5px; max-width: 100%; font-size: 12px;
@@ -460,7 +478,12 @@
   @media (prefers-color-scheme: dark) { .choice-btn small { color: #9a9aa5; } }
   .modal .foot { font-size: 11.5px; color: #777; }
   @media (prefers-color-scheme: dark) { .modal .foot { color: #9a9aa5; } }
-  .modal-backdrop.top { z-index: 70; background: var(--bg); }
+  .modal-backdrop.top {
+    position: fixed; inset: 0; z-index: 9999; background: #0d0f12;
+    display: none; align-items: center; justify-content: center; padding: 20px;
+  }
+  .modal-backdrop.top.open { display: flex; }
+  #storage-modal .modal { width: 100%; max-width: 360px; height: auto; border-radius: 16px; gap: 12px; padding: 20px; }
   .pick-opt {
     display: flex; align-items: center; gap: 10px; width: 100%; font: inherit; font-size: 14px; padding: 12px 12px;
     border-radius: 10px; border: 1px solid #8884; background: #fff; color: inherit; cursor: pointer; text-align: left;
@@ -523,7 +546,7 @@
         <div class="helper">Get a free API key at <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">aistudio.google.com/apikey</a></div>
         <label>Model ID
           <div class="model-row">
-            <input id="cfg-gemini-model" autocomplete="off" spellcheck="false" placeholder="gemini-2.5-flash">
+            <input id="cfg-gemini-model" autocomplete="off" spellcheck="false" placeholder="gemini-helium">
             <button class="btn sec" id="cfg-gemini-fetch" type="button">Fetch models</button>
           </div>
         </label>
@@ -753,19 +776,17 @@
 </div>
 
 <div id="storage-modal" class="modal-backdrop top">
-  <div class="modal wide" role="dialog" aria-label="Where should Bob store your files?" style="max-width:100%;width:100%;height:100%;border-radius:0;display:flex;flex-direction:column;justify-content:center;align-items:center;padding:env(safe-area-inset-top,0) 24px env(safe-area-inset-bottom,0);">
+  <div class="modal wide" role="dialog" aria-label="Where should Bob store your files?">
     <h2>Where should Bob store your files?</h2>
-    <div style="display:flex;flex-direction:column;gap:12px;width:100%;max-width:360px;">
-      <button class="choice-btn" id="storage-pick-app" type="button" style="width:100%;">
-        <b>App storage (Recommended)</b>
-        <small>private app folder · exports in Downloads/Bob3D</small>
-      </button>
-      <button class="choice-btn" id="storage-pick-folder" type="button" style="width:100%;">
-        <b>Choose custom folder</b>
-        <small>projects, chats and exports in a folder you pick</small>
-      </button>
-    </div>
-    <div class="foot" style="margin-top:auto;">API keys stay private in internal app storage for security.</div>
+    <button class="choice-btn" id="storage-pick-app" type="button">
+      <b>App storage (Recommended)</b>
+      <small>private app folder · exports in Downloads/Bob3D</small>
+    </button>
+    <button class="choice-btn" id="storage-pick-folder" type="button">
+      <b>Choose custom folder</b>
+      <small>projects, chats and exports in a folder you pick</small>
+    </button>
+    <div class="foot">API keys stay private in internal app storage for security.</div>
   </div>
 </div>
 
@@ -959,16 +980,23 @@ function scheduleAuto() {
   clearTimeout(autoTimer);
   autoTimer = setTimeout(run, 700);
 }
-async function run() {
+let runChain = Promise.resolve(), runSeq = 0;
+function run() {
+  // Serialize builds so chat switches / New chat can never let an older script overwrite a newer one.
+  const script = editor.value, seq = ++runSeq;
   $('run').disabled = true; out('building…');
-  try {
-    const r = await fetch(url('/script'), {
-      method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ script: editor.value })
-    });
-    if (!r.ok) out((await r.text()).trim());
-  } catch (e) { out(String(e)); }
-  $('run').disabled = false;
+  runChain = runChain.catch(() => {}).then(async () => {
+    if (seq !== runSeq) return; // superseded before it started
+    try {
+      const r = await fetch(url('/script'), {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ script })
+      });
+      if (!r.ok && seq === runSeq) out((await r.text()).trim());
+    } catch (e) { if (seq === runSeq) out(String(e)); }
+    if (seq === runSeq) $('run').disabled = false;
+  });
+  return runChain;
 }
 $('run').onclick = run;
 
@@ -1028,17 +1056,17 @@ function postSettingsToView() {
 }
 /** Shows a picture rendered by the chat agent in the 3D Render pane (without forcing the panel open on tab switches). */
 function setViewerPreview(url, note) {
-  const p = { url, note: note || 'Rendered by the chat agent' };
+  const p = { url: url || '', note: note || (url ? 'Rendered by the chat agent' : '') };
   if (viewReady) postView({ bob: 'preview', url: p.url, note: p.note });
-  else pendingViewerPreview = p;
+  else pendingViewerPreview = p.url ? p : null;
 }
 
 /* ---------- Chat agent (Java bridge: HttpURLConnection + org.json; tools run the embedded engine directly) ---------- */
-let chatCfg = {provider: 'gemini', geminiModel: 'gemini-2.5-flash', openaiBase: '', openaiModel: '', geminiKeySet: false, openaiKeySet: false, appModel: ''};
+let chatCfg = {provider: 'gemini', geminiModel: 'gemini-helium', openaiBase: '', openaiModel: '', geminiKeySet: false, openaiKeySet: false, appModel: ''};
 let chatConfigured = false, chatBusy = false, chatSeq = 0, chatCurrent = null, chatConfigOpen = false;
 let chatHistoryOpen = false, activeChatId = '', uiMessages = [], chatAtts = [];
 let modelCache = {gemini: [], openai: []};
-let voiceActive = false, voiceBase = '', voiceText = '';
+let voiceActive = false, voiceBase = '', voiceText = '', voiceTranscript = '', voiceAccept = false;
 const chatLog = () => $('chat-log');
 async function copyText(text, btn) {
   let ok = false;
@@ -1062,7 +1090,7 @@ function chatLoadConfig() {
   const b = bridge();
   if (!b || !b.getChatConfig) { chatConfigured = false; return; }
   try { const j = JSON.parse(b.getChatConfig()); chatCfg = Object.assign({}, chatCfg, j); } catch (_) {}
-  if (!chatCfg.geminiModel) chatCfg.geminiModel = 'gemini-2.5-flash';
+  if (!chatCfg.geminiModel) chatCfg.geminiModel = 'gemini-helium';
   chatConfigured = chatConfiguredNow();
   if (chatCfg.appModel && chatCfg.appModel !== 'bob-model') {
     activeModelFromChat = true;
@@ -1126,7 +1154,7 @@ function chatFillConfigForm() {
   $('cfg-provider').value = chatCfg.provider === 'openai' ? 'openai' : 'gemini';
   $('cfg-gemini-key').value = '';
   $('cfg-gemini-key').placeholder = chatCfg.geminiKeySet ? '•••••••• (saved — leave blank to keep)' : 'Paste Gemini API key';
-  $('cfg-gemini-model').value = chatCfg.geminiModel || 'gemini-2.5-flash';
+  $('cfg-gemini-model').value = chatCfg.geminiModel || 'gemini-helium';
   $('cfg-openai-base').value = chatCfg.openaiBase || '';
   $('cfg-openai-key').value = '';
   $('cfg-openai-key').placeholder = chatCfg.openaiKeySet ? '•••••••• (saved — leave blank to keep)' : 'API key';
@@ -1141,7 +1169,10 @@ function chatFillConfigForm() {
 function chatOpenConfig(open) {
   chatConfigOpen = open === undefined ? !chatConfigOpen : !!open;
   if (chatConfigOpen) chatFillConfigForm();
-  $('chat-config').classList.toggle('open', chatConfigOpen);
+  const cfg = $('chat-config');
+  cfg.hidden = !chatConfigOpen;
+  cfg.classList.toggle('open', chatConfigOpen);
+  $('chatwrap').classList.toggle('config-open', chatConfigOpen);
   $('cfg-cancel').hidden = !chatConfigured;
   $('chat-config-title').textContent = chatConfigured ? 'Provider settings' : 'Connect an AI provider';
   $('chat-provider-btn').textContent = chatConfigOpen ? 'Provider ▴' : 'Provider ▾';
@@ -1150,13 +1181,13 @@ function chatUpdateView() {
   chatLoadConfig();
   $('chat-title').textContent = chatTitle();
   const log = chatLog(), composer = document.querySelector('.chat-composer');
+  // The chat log and bottom composer stay visible underneath the provider scrim.
+  log.hidden = false; composer.hidden = false;
   if (!chatConfigured) {
     chatOpenConfig(true);
-    log.hidden = true; composer.hidden = true;
     $('cfg-save').textContent = 'Save & start';
   } else {
     chatOpenConfig(false);
-    log.hidden = false; composer.hidden = false;
     $('cfg-save').textContent = 'Save';
   }
   chatUpdateComposer();
@@ -1173,7 +1204,7 @@ function chatUpdateComposer() {
   $('chat-send').hidden = chatBusy;
   $('chat-stop').hidden = !chatBusy;
   const hasText = $('chat-input').value.trim().length > 0;
-  const hasVoice = voiceActive && voiceText && voiceText.trim().length > 0;
+  const hasVoice = voiceActive && voiceTranscript.trim().length > 0;
   const has = hasText || hasVoice || chatAtts.length > 0;
   $('chat-send').disabled = !has;
   $('chat-plus').disabled = chatBusy;
@@ -1199,7 +1230,7 @@ function renderAttChips(container, atts) {
     const chip = document.createElement('span'); chip.className = 'att-chip' + (a.kind === 'other' ? ' warn' : '');
     const nm = document.createElement('span'); nm.className = 'aname'; nm.textContent = a.name || 'attachment';
     const kd = document.createElement('span'); kd.className = 'akind';
-    kd.textContent = a.kind === 'image' ? 'image' : a.kind === 'text' ? 'text' : 'file';
+    kd.textContent = a.kind === 'image' ? 'image' : a.kind === 'video' ? 'video' : a.kind === 'text' ? 'text' : 'file';
     chip.append(nm, kd);
     if (a.note) chip.title = a.note;
     container.append(chip);
@@ -1324,40 +1355,54 @@ function chatBuildToolStrip(ev) {
   chatLog().append(d);
   return d;
 }
-function extractWarnErrLines(detail) {
+function isWarnErrLine(line) {
+  const l = String(line || '').trim().toLowerCase();
+  return l.startsWith('warning:') || l.startsWith('warn:') || l.startsWith('warning ') || l.startsWith('error:') || l.startsWith('error ');
+}
+/** Splits a tool detail into a top warnings/errors block and the remaining body (script/result). */
+function splitToolDetail(detail, ok) {
   const lines = String(detail || '').split('\n');
-  const out = [];
+  const top = [], body = [];
+  let inErrorTail = false;
   for (const line of lines) {
-    const cls = detailLineClass(line);
-    if (cls === 'warn' || cls === 'err') out.push(line);
+    const low = line.trim().toLowerCase();
+    if (inErrorTail) { top.push(line); continue; }
+    if (isWarnErrLine(line)) {
+      top.push(line);
+      if (low === 'error:' || low === 'error') inErrorTail = true;
+      continue;
+    }
+    body.push(line);
   }
-  return out.join('\n');
+  if (!ok && !top.length) return { top: String(detail || '').trim(), body: '' };
+  return { top: top.join('\n').trim(), body: body.join('\n').trim() };
 }
 function chatShowToolDone(o, ev, opts) {
   const restore = !!(opts && opts.restore);
   o.st.textContent = ev.summary || ev.name || 'tool';
   o.detail = ev.detail || '';
   o.d.dataset.detail = o.detail;
-  const warnErrText = extractWarnErrLines(o.detail);
-  o.d.dataset.warnErr = warnErrText;
+  const strip = splitToolDetail(o.detail, ev.ok !== false);
+  o.d.dataset.warnErr = strip.top;
   o.dot.className = 'sdot ' + toolDotClass(ev);
   o.d.classList.toggle('err', ev.ok === false);
   o.cp.hidden = false;
   o.cp.onclick = e => { e.preventDefault(); e.stopPropagation(); copyText(o.d.dataset.warnErr || o.d.dataset.detail || '', o.cp); };
   const oldPre = o.d.querySelector('pre'); if (oldPre) oldPre.remove();
   const pre = document.createElement('pre');
-  if (warnErrText) {
+  if (strip.body) renderDetailLines(pre, strip.body);
+  else if (!strip.top) renderDetailLines(pre, o.detail);
+  else pre.textContent = '';
+  if (strip.top) {
     const warnDiv = document.createElement('div');
-    warnDiv.style.cssText = 'margin-bottom:8px;padding:6px 8px;background:#fff3cd;border:1px solid #ffc107;border-radius:4px;font-size:11.5px;';
-    for (const line of warnErrText.split('\n')) {
-      const s = document.createElement('span'); s.className = 'dl ' + detailLineClass(line);
+    warnDiv.className = 'warnbox';
+    for (const line of strip.top.split('\n')) {
+      const s = document.createElement('span'); s.className = 'dl ' + (detailLineClass(line) || (ev.ok === false ? 'err' : 'warn'));
       s.textContent = line.length ? line : '\u200b';
       warnDiv.append(s);
-      warnDiv.append(document.createElement('br'));
     }
-    pre.append(warnDiv);
+    pre.prepend(warnDiv);
   }
-  renderDetailLines(pre, o.detail);
   o.d.append(pre);
   if (ev.modelName) syncModelName(ev.modelName, false);
   if (ev.name === 'eval' && typeof ev.script === 'string' && !restore) {
@@ -1418,7 +1463,7 @@ function chatOnEvent(raw) {
   if (!cur || String(ev.id) !== String(cur.id)) return;
   if (cur.cancelled) return;
   if (ev.type === 'model_name') {
-    if (ev.name) syncModelName(ev.name, false);
+    if (ev.name) syncModelName(ev.name, true);
   } else if (ev.type === 'tool_start') {
     const d = chatBuildToolStrip({ name: ev.name });
     d.dataset.call = ev.callId;
@@ -1491,15 +1536,35 @@ function appendHint() {
   hint.textContent = 'Ask Bob to build, check, render, or export a 3D model. Tool calls update the Editor and 3D view automatically.';
   chatLog().append(hint);
 }
-function chatReset(saveFirst) {
+function chatReset(saveFirst, keepProject) {
   saveFirst = saveFirst !== false;
+  // Save the outgoing chat's latest Editor script + model name before starting clean.
+  if (saveFirst) chatSaveSnapshot();
   if (chatBusy) chatStop();
-  if (saveFirst && activeChatId && uiMessages.length) chatSaveSnapshot();
+  if (voiceActive || voiceAccept) {
+    voiceAccept = false;
+    try { const vb = bridge(); if (vb && vb.stopVoice) vb.stopVoice(); } catch (_) {}
+    stopVoiceUi();
+  }
   try { const b = bridge(); if (b && b.chatReset) b.chatReset(); } catch (_) {}
   chatCurrent = null; chatSeq++; activeChatId = ''; uiMessages = []; chatAtts = [];
   renderChatAtts();
+  const inp = $('chat-input'); if (inp) inp.value = '';
+  resetChatInputHeight();
   const log = chatLog(); log.textContent = '';
   appendHint();
+  if (keepProject) {
+    // Provider change: keep the user's Editor script, model name and 3D view.
+    chatApplyModelName(appModel || '', true);
+    run();
+  } else {
+    // New chat: fresh empty Editor, clean 3D view, no render preview and the default model name.
+    clearTimeout(autoTimer);
+    editor.value = ''; selectedPart = null; renderGutter(); updateCaret();
+    chatApplyModelName('', true);
+    setViewerPreview('', '');
+    run();
+  }
   chatUpdateComposer();
 }
 /* ---- chat history persistence + drawer ---- */
@@ -1520,7 +1585,7 @@ function chatSaveSnapshot() {
   let title = ((firstUser && firstUser.text) || (firstUser && firstUser.atts && firstUser.atts[0] && firstUser.atts[0].name) || 'Chat').replace(/\s+/g, ' ').trim();
   if (title.length > 80) title = title.slice(0, 80).trim();
   try {
-    b.saveUiChat(JSON.stringify({ id: activeChatId, title: title || 'Chat', model: chatCurrentModelId(), script: editor.value, messages: savedUiMessages() }));
+    b.saveUiChat(JSON.stringify({ id: activeChatId, title: title || 'Chat', model: chatCurrentModelId(), appModel: appModel || chatCfg.appModel || '', script: editor.value, messages: savedUiMessages() }));
   } catch (_) {}
 }
 function renderHistoryList() {
@@ -1554,6 +1619,7 @@ function renderHistoryList() {
       if (c.id === activeChatId) { activeChatId = ''; uiMessages = []; chatReset(false); }
       renderHistoryList();
     };
+    row.onclick = () => openChatFromHistory(c.id);
     row.append(thumb, main, del); list.append(row);
   }
 }
@@ -1592,33 +1658,54 @@ function restoreUiMessage(m) {
 function openChatFromHistory(id) {
   const b = bridge();
   if (!b || !b.openChat) return;
+  // Persist the outgoing chat (Editor script + model name + UI messages) before leaving it.
+  chatSaveSnapshot();
   if (chatBusy) chatStop();
+  if (voiceActive || voiceAccept) {
+    voiceAccept = false;
+    try { if (b.stopVoice) b.stopVoice(); } catch (_) {}
+    stopVoiceUi();
+  }
   let r; try { r = JSON.parse(b.openChat(id)); } catch (_) { r = { ok: false }; }
   if (!r || !r.ok) { chatNotice('Could not open that chat: ' + ((r && r.error) || 'not found')); return; }
   const c = r.chat || {};
   activeChatId = c.id || id;
   uiMessages = [];
+  chatAtts = []; renderChatAtts();
+  const inp = $('chat-input'); if (inp) inp.value = '';
+  resetChatInputHeight();
   const log = chatLog(); log.textContent = '';
   const msgs = Array.isArray(c.messages) ? c.messages : [];
   for (const m of msgs) restoreUiMessage(m);
   if (!msgs.length) appendHint();
-  if (typeof c.script === 'string' && c.script.trim()) {
-    editor.value = c.script; renderGutter(); updateCaret();
-    if (chatConfigured) run();
-  }
-  if (c.appModel) syncModelName(c.appModel, false);
+  // Restore this chat's own Editor script (empty if it has none) and re-evaluate immediately
+  // so the 3D view shows this chat's model instead of the previous chat's.
+  clearTimeout(autoTimer);
+  editor.value = typeof c.script === 'string' ? c.script : '';
+  selectedPart = null;
+  renderGutter(); updateCaret();
+  // Restore this chat's model name; legacy chats without one fall back to the default name.
+  chatApplyModelName(c.appModel || '', true);
   const prov = c.provider === 'openai' ? 'openai' : (c.provider === 'gemini' ? 'gemini' : '');
   if (prov && c.model && (prov !== chatCfg.provider || c.model !== chatCurrentModelId())) {
     try {
-      const payload = { provider: prov, geminiModel: chatCfg.geminiModel || 'gemini-2.5-flash', openaiBase: chatCfg.openaiBase || '', openaiModel: chatCfg.openaiModel || '' };
+      const payload = { provider: prov, geminiModel: chatCfg.geminiModel || 'gemini-helium', openaiBase: chatCfg.openaiBase || '', openaiModel: chatCfg.openaiModel || '' };
       if (prov === 'gemini') payload.geminiModel = c.model; else payload.openaiModel = c.model;
       const saved = JSON.parse(b.saveChatConfig(JSON.stringify(payload)));
       if (saved && saved.ok) { chatLoadConfig(); chatUpdateView(); }
     } catch (_) {}
   }
+  // Restore this chat's last render thumbnail in the viewer, or clear the previous chat's preview.
+  let thumbUrl = '';
+  if (c.thumb && b.loadChatThumb) {
+    try { const tj = JSON.parse(b.loadChatThumb(c.thumb)); if (tj && tj.ok && tj.data) thumbUrl = tj.data; } catch (_) {}
+  }
+  setViewerPreview(thumbUrl, thumbUrl ? 'Last render in this chat' : '');
+  run();
   $('chat-title').textContent = chatTitle();
   openHistory(false);
   chatScroll();
+  chatUpdateComposer();
 }
 /* ---- composer: attachments, voice, autosize, enter key ---- */
 function renderChatAtts() {
@@ -1629,7 +1716,7 @@ function renderChatAtts() {
     const chip = document.createElement('span'); chip.className = 'att-chip' + (a.kind === 'other' ? ' warn' : '');
     const nm = document.createElement('span'); nm.className = 'aname'; nm.textContent = a.name || 'attachment';
     const kd = document.createElement('span'); kd.className = 'akind';
-    kd.textContent = a.kind === 'image' ? 'image' : a.kind === 'text' ? 'text' : "can't send";
+    kd.textContent = a.kind === 'image' ? 'image' : a.kind === 'video' ? 'video' : a.kind === 'text' ? 'text' : "can't send";
     const rm = document.createElement('button'); rm.className = 'arm'; rm.type = 'button'; rm.setAttribute('aria-label', 'Remove ' + (a.name || 'attachment')); rm.textContent = '×';
     rm.onclick = () => { chatAtts.splice(i, 1); renderChatAtts(); chatUpdateComposer(); };
     chip.append(nm, kd, rm);
@@ -1637,39 +1724,68 @@ function renderChatAtts() {
     box.append(chip);
   });
 }
+const VIDEO_TOAST_GEMINI_ONLY = 'Video attachments are only supported with Google Gemini.';
 window.__bobAttachment = raw => {
   let a; try { a = typeof raw === 'string' ? JSON.parse(raw) : raw; } catch (_) { return; }
-  if (!a || !a.ok) { chatNotice((a && a.error) || 'Could not attach that file.'); return; }
-  const item = { name: a.name || 'attachment', mime: a.mime || '', kind: a.kind || 'other', size: a.size || 0 };
-  if (a.kind === 'image' && a.data) item.data = a.data;
-  if (a.kind === 'video' && a.data) item.data = a.data;
+  if (!a || !a.ok) {
+    // Errors (e.g. file larger than 15 MB) show one transient toast; no chip and no chat bubble.
+    showWarnToast((a && a.error) || 'Could not attach that file.');
+    return;
+  }
+  const mime = String(a.mime || '');
+  const note = String(a.note || '');
+  const isVideoMime = mime.toLowerCase().startsWith('video/');
+  // Oversized videos arrive as kind "other" with a 15 MB note; treat them like oversized files (toast only).
+  if ((a.kind === 'other' && isVideoMime) || /15\s*MB/i.test(note)) {
+    showWarnToast(note || 'This file is too large to send inline (max 15 MB).');
+    return;
+  }
+  if (a.kind === 'video' && chatCfg.provider === 'openai') {
+    showWarnToast(VIDEO_TOAST_GEMINI_ONLY);
+    return;
+  }
+  const item = { name: a.name || 'attachment', mime: mime, kind: a.kind || 'other', size: a.size || 0 };
+  if ((a.kind === 'image' || a.kind === 'video') && a.data) item.data = a.data;
   if (a.kind === 'text' && typeof a.text === 'string') item.text = a.text;
   if (a.note) item.note = a.note;
   chatAtts.push(item);
   renderChatAtts(); chatUpdateComposer();
-  if (item.kind === 'other') chatNotice(item.note || "This file can't be sent inline to the chat model.");
-  else if (item.kind === 'video' && chatCfg.provider === 'openai') showWarnToast('Video attachments are only supported with Google Gemini. This video will not be sent to the model.');
+  if (item.kind === 'other') showWarnToast(item.note || "This file can't be sent inline to the chat model.");
 };
 function applyVoiceText(t) {
   const inp = $('chat-input');
   const base = voiceBase ? voiceBase.replace(/\s+$/, '') : '';
-  inp.value = (base ? base + ' ' : '') + (t || '');
+  const said = String(t || '').trim();
+  inp.value = base && said ? base + ' ' + said : (base || said);
   growChatInput(); chatUpdateComposer();
+}
+function stopVoiceUi() {
+  voiceActive = false; voiceAccept = false; voiceText = ''; voiceTranscript = '';
+  renderVoiceUi(); chatUpdateComposer();
 }
 window.__bobVoice = raw => {
   let ev; try { ev = typeof raw === 'string' ? JSON.parse(raw) : raw; } catch (_) { return; }
   const st = ev && ev.state;
-  if (st === 'starting') { voiceActive = true; voiceText = 'Starting voice input…'; renderVoiceUi(); }
-  else if (st === 'listening') { voiceActive = true; voiceText = 'Listening…'; renderVoiceUi(); }
-  else if (st === 'processing') { voiceText = 'Processing…'; renderVoiceUi(); }
-  else if (st === 'partial') { applyVoiceText(ev.text || ''); }
-  else if (st === 'final') {
-    applyVoiceText(ev.text || '');
-    voiceActive = false; voiceText = ''; renderVoiceUi();
-  } else if (st === 'idle') { voiceActive = false; voiceText = ''; renderVoiceUi(); }
-  else if (st === 'error') {
-    voiceActive = false; voiceText = ''; renderVoiceUi();
-    chatNotice(ev.error || 'Voice input failed.');
+  if (st === 'starting' || st === 'listening' || st === 'processing') {
+    if (!voiceAccept) return;
+    voiceActive = true;
+    voiceText = st === 'starting' ? 'Starting voice input…' : st === 'processing' ? 'Processing…' : 'Listening…';
+    renderVoiceUi();
+  } else if (st === 'partial') {
+    if (!voiceAccept) return;
+    voiceTranscript = String(ev.text || '');
+    applyVoiceText(voiceTranscript);
+  } else if (st === 'final') {
+    if (!voiceAccept) return;
+    // Continuous dictation: Java accumulates results across restarts and keeps listening.
+    voiceTranscript = String(ev.text || voiceTranscript || '');
+    applyVoiceText(voiceTranscript);
+    if (!voiceActive) { voiceActive = true; voiceText = 'Listening…'; renderVoiceUi(); }
+  } else if (st === 'idle') {
+    stopVoiceUi();
+  } else if (st === 'error') {
+    stopVoiceUi();
+    showWarnToast(ev.error || 'Voice input failed.');
   }
 };
 function openPick(open) { $('pick-modal').classList.toggle('open', !!open); }
@@ -1689,13 +1805,16 @@ $('chat-mic').onclick = () => {
   const b = bridge();
   if (!b || !b.startVoice) { chatNotice('Voice input is available in the Android app.'); return; }
   voiceBase = $('chat-input').value;
-  voiceActive = true; voiceText = 'Starting voice input…'; renderVoiceUi();
-  try { b.startVoice(); } catch (e) { voiceActive = false; voiceText = ''; renderVoiceUi(); chatNotice('Could not start voice input.'); }
+  voiceTranscript = '';
+  voiceActive = true; voiceAccept = true; voiceText = 'Starting voice input…';
+  renderVoiceUi(); chatUpdateComposer();
+  try { b.startVoice(); } catch (e) { stopVoiceUi(); showWarnToast('Could not start voice input.'); }
 };
 $('chat-vstop').onclick = () => {
   const b = bridge();
+  voiceAccept = false;
   if (b && b.stopVoice) { try { b.stopVoice(); } catch (_) {} }
-  voiceActive = false; voiceText = ''; renderVoiceUi();
+  stopVoiceUi();
 };
 $('chat-input').addEventListener('input', () => { growChatInput(); chatUpdateComposer(); });
 $('chat-input').addEventListener('keydown', e => {
@@ -1709,13 +1828,19 @@ function sendFromComposer() {
   if (chatBusy) return;
   let text = $('chat-input').value.trim();
   const atts = chatAtts.slice();
-  const hasVoice = voiceActive && voiceText && voiceText.trim().length > 0;
-  if (!text && hasVoice) text = voiceText.trim();
+  if (!text && voiceActive && voiceTranscript.trim()) {
+    const base = voiceBase ? voiceBase.trim() : '';
+    text = (base ? base + ' ' : '') + voiceTranscript.trim();
+  }
   if (!text && !atts.length) return;
   if (!chatConfigured) { chatOpenConfig(true); return; }
   $('chat-input').value = ''; resetChatInputHeight();
   chatAtts = []; renderChatAtts();
-  if (voiceActive) { const b = bridge(); if (b && b.stopVoice) { try { b.stopVoice(); } catch (_) {} } voiceActive = false; voiceText = ''; renderVoiceUi(); }
+  if (voiceActive || voiceAccept) {
+    voiceAccept = false;
+    const b = bridge(); if (b && b.stopVoice) { try { b.stopVoice(); } catch (_) {} }
+    stopVoiceUi();
+  }
   chatStartSend(text, atts);
 }
 $('chat-provider-btn').onclick = () => chatOpenConfig(chatConfigured ? undefined : true);
@@ -1739,7 +1864,7 @@ $('cfg-save').onclick = () => {
   const b = bridge(); const msg = $('cfg-msg'); msg.textContent = '';
   if (!b || !b.saveChatConfig) { msg.textContent = 'Chat is available in the Android app.'; return; }
   const prov = $('cfg-provider').value === 'openai' ? 'openai' : 'gemini';
-  const payload = { provider: prov, geminiModel: $('cfg-gemini-model').value.trim() || 'gemini-2.5-flash', openaiBase: $('cfg-openai-base').value.trim(), openaiModel: $('cfg-openai-model').value.trim() };
+  const payload = { provider: prov, geminiModel: $('cfg-gemini-model').value.trim() || 'gemini-helium', openaiBase: $('cfg-openai-base').value.trim(), openaiModel: $('cfg-openai-model').value.trim() };
   const gk = $('cfg-gemini-key').value.trim(), ok = $('cfg-openai-key').value.trim();
   if (gk) payload.geminiKey = gk;
   if (ok) payload.openaiKey = ok;
@@ -1756,7 +1881,7 @@ $('cfg-save').onclick = () => {
   } catch (_) { msg.textContent = 'Could not save provider settings.'; return; }
   const oldProv = chatCfg.provider;
   chatLoadConfig();
-  if (oldProv !== chatCfg.provider) chatReset(false);
+  if (oldProv !== chatCfg.provider) chatReset(false, true);
   chatUpdateView();
   if (chatCfg.provider === 'gemini' && !modelCache.gemini.length) fetchModels('gemini');
 };
@@ -1812,7 +1937,7 @@ $('regen').onclick = async () => {
 /* ---------- model name (app-wide, used for exports and the offline viewer) ---------- */
 function syncModelName(name, push) {
   name = String(name == null ? '' : name).trim().replace(/\.(glb|pipe)$/i, '').replace(/[\\/:*?"<>|]+/g, '').replace(/\s+/g, ' ').trim();
-  if (name.length > 80) name = name.slice(0, 80).trim();
+  if (name.length > 60) name = name.slice(0, 60).trim();
   if (!name) return;
   appModel = name;
   if (typeof chatCfg === 'object' && chatCfg) chatCfg.appModel = name;
@@ -1820,6 +1945,18 @@ function syncModelName(name, push) {
   if (push) {
     try { const b = bridge(); if (b && b.setModelName) b.setModelName(name); } catch (_) {}
     saveSettings({ modelName: name });
+  }
+}
+/** Applies a chat's model name; an empty/missing name resets to the app default (bob-model). */
+function chatApplyModelName(name, push) {
+  const clean = String(name == null ? '' : name).trim().replace(/\.(glb|pipe)$/i, '').replace(/[\\/:*?"<>|]+/g, '').replace(/\s+/g, ' ').trim().slice(0, 60).trim();
+  if (clean) { syncModelName(clean, push); return; }
+  appModel = 'bob-model';
+  if (typeof chatCfg === 'object' && chatCfg) chatCfg.appModel = 'bob-model';
+  const ph = $('exp-name'); if (ph) ph.placeholder = 'bob-model';
+  if (push) {
+    try { const b = bridge(); if (b && b.setModelName) b.setModelName('bob-model'); } catch (_) {}
+    saveSettings({ modelName: 'bob-model' });
   }
 }
 

@@ -102,9 +102,15 @@ def jdk_bin_dirs() -> list[Path]:
     return dirs
 
 
-def add_file_to_zip(zf: zipfile.ZipFile, src: Path, arcname: str, executable: bool = False) -> None:
+def add_file_to_zip(
+    zf: zipfile.ZipFile,
+    src: Path,
+    arcname: str,
+    executable: bool = False,
+    compress: int = zipfile.ZIP_STORED,
+) -> None:
     info = zipfile.ZipInfo(arcname)
-    info.compress_type = zipfile.ZIP_STORED
+    info.compress_type = compress
     mode = 0o100755 if executable else 0o100644
     info.external_attr = mode << 16
     zf.writestr(info, src.read_bytes())
@@ -222,7 +228,8 @@ def build_apk(
         # 4. Assemble APK entries (classes.dex + lib/<abi>/libmain.so) onto base.apk
         with zipfile.ZipFile(base_apk, "a") as zf:
             for dex in sorted(dex_dir.glob("*.dex")):
-                add_file_to_zip(zf, dex, dex.name)
+                # classes.dex is compressed (saves ~80 KB per APK); native libs and resources.arsc stay stored.
+                add_file_to_zip(zf, dex, dex.name, compress=zipfile.ZIP_DEFLATED)
             for abi, bin_path in sorted(bins.items()):
                 add_file_to_zip(zf, bin_path, f"lib/{abi}/libmain.so", executable=True)
 

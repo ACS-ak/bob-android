@@ -104,6 +104,7 @@ public class MainActivity extends Activity {
     private static final int REQ_AUDIO = 1002;
     private static final int REQ_PICK = 1003;
     private static final int REQ_FOLDER = 1004;
+    private static final long VOICE_SILENCE_MS = 5000L;
     private boolean receiverRegistered = false;
     private final List<Runnable> afterNotify = new ArrayList<>();
     private boolean notifyWaiting = false;
@@ -111,16 +112,22 @@ public class MainActivity extends Activity {
     private SpeechRecognizer speech;
     private boolean voiceStopping = false;
     private boolean voiceStarting = false;
+    private boolean voiceSessionActive = false;
+    private int voiceSessionSeq = 0;
     private final android.os.Handler voiceHandler = new android.os.Handler(android.os.Looper.getMainLooper());
     private final Runnable voiceStartTimeout = new Runnable() {
         @Override public void run() {
             if (!voiceStarting) return;
             voiceStarting = false;
+            voiceSessionActive = false;
+            voiceSessionSeq++;
+            pendingVoiceText = "";
             try { if (speech != null) speech.cancel(); } catch (RuntimeException ignored) { }
             emitVoice("{\"state\":\"error\",\"error\":\"Voice input could not start. Check that a speech recognition service is installed and enabled.\"}");
         }
     };
     private String pendingVoiceText = "";
+    private volatile String renderBgJob = "";
     private String pendingShareName = "";
     private String pendingShareMime = "";
 
@@ -243,7 +250,7 @@ public class MainActivity extends Activity {
         }
     }
 
-    // ---- voice input (platform SpeechRecognizer; partial results) ----
+    // ---- voice input (platform SpeechRecognizer; continuous dictation with partial results) ----
 
     private void emitVoice(String json) {
         emitToWeb("window.__bobVoice&&window.__bobVoice(" + jsonString(json) + ")");
@@ -255,6 +262,71 @@ public class MainActivity extends Activity {
             return;
         }
         startVoiceNow();
+    }
+
+    private Intent voiceIntent() {
+        Intent i = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH);
+        i.putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
+        i.putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true);
+        i.putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1);
+        i.putExtra(RecognizerIntent.EXTRA_CALLING_PACKAGE, getPackageName());
+        i.putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, VOICE_SILENCE_MS);
+        i.putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, VOICE_SILENCE_MS);
+        return i;
+    }
+
+    private static String joinVoice(String committed, String piece) {
+        String a = committed == null ? "" : committed.trim();
+        String b = piece == null ? "" : piece.trim();
+        if (a.isEmpty()) return b;
+        if (b.isEmpty()) return a;
+        String la = a.toLowerCase(java.util.Locale.ROOT), lb = b.toLowerCase(java.util.Locale.ROOT);
+        if (la.equals(lb) || la.endsWith(" " + lb) || la.endsWith(lb)) return a;
+        if (lb.startsWith(la + " ")) return b;
+        // Drop a repeated word overlap between the end of the committed text and the start of the new piece.
+        String[] aw = a.split("\\s+"), bw = b.split("\\s+");
+        int max = Math.min(aw.length, bw.length);
+        for (int k = max; k >= 1; k--) {
+            boolean same = true;
+            for (int i = 0; i < k; i++) {
+                if (!aw[aw.length - k + i].equalsIgnoreCase(bw[i])) { same = false; break; }
+            }
+            if (same) {
+                StringBuilder sb = new StringBuilder(a);
+                for (int i = k; i < bw.length; i++) sb.append(' ').append(bw[i]);
+                return sb.toString();
+            }
+        }
+        return a + " " + b;
+    }
+
+    /** Adds a finished utterance to the accumulated transcript without duplicating repeated results. */
+    private void appendCommittedVoice(String text) {
+        String t = text == null ? "" : text.trim();
+        if (t.isEmpty()) return;
+        String cur = pendingVoiceText == null ? "" : pendingVoiceText.trim();
+        if (cur.isEmpty()) { pendingVoiceText = t; return; }
+        String lowCur = cur.toLowerCase(java.util.Locale.ROOT);
+        String lowT = t.toLowerCase(java.util.Locale.ROOT);
+        if (lowCur.equals(lowT) || lowCur.endsWith(" " + lowT) || lowCur.endsWith(lowT)) return;
+        if (lowT.startsWith(lowCur + " ")) { pendingVoiceText = t; return; }
+        pendingVoiceText = cur + " " + t;
+    }
+
+    private void scheduleVoiceRestart() {
+        final int session = voiceSessionSeq;
+        voiceHandler.postDelayed(() -> {
+            if (voiceStopping || speech == null || session != voiceSessionSeq) return;
+            try {
+                voiceStarting = true;
+                voiceHandler.removeCallbacks(voiceStartTimeout);
+                voiceHandler.postDelayed(voiceStartTimeout, 6000L);
+                speech.startListening(voiceIntent());
+            } catch (RuntimeException e) {
+                voiceStarting = false;
+                voiceHandler.removeCallbacks(voiceStartTimeout);
+            }
+        }, 150L);
     }
 
     private void startVoiceNow() {
@@ -269,7 +341,7 @@ public class MainActivity extends Activity {
                     @Override public void onReadyForSpeech(Bundle params) {
                         voiceStarting = false;
                         voiceHandler.removeCallbacks(voiceStartTimeout);
-                        voiceStopping = false;
+                        if (voiceStopping) return;
                         emitVoice("{\"state\":\"listening\"}");
                     }
                     @Override public void onBeginningOfSpeech() { }
@@ -281,23 +353,21 @@ public class MainActivity extends Activity {
                     @Override public void onError(int error) {
                         voiceStarting = false;
                         voiceHandler.removeCallbacks(voiceStartTimeout);
-                        if (voiceStopping) { voiceStopping = false; emitVoice("{\"state\":\"idle\"}"); return; }
-                        if (error == SpeechRecognizer.ERROR_NO_MATCH || error == SpeechRecognizer.ERROR_SPEECH_TIMEOUT) {
-                            // Auto-restart listening for continuous dictation
-                            voiceHandler.postDelayed(() -> {
-                                if (!voiceStopping && speech != null) {
-                                    Intent i = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH);
-                                    i.putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
-                                    i.putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true);
-                                    i.putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1);
-                                    i.putExtra(RecognizerIntent.EXTRA_CALLING_PACKAGE, getPackageName());
-                                    i.putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 5000);
-                                    i.putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, 5000);
-                                    try { speech.startListening(i); } catch (RuntimeException ignored) { }
-                                }
-                            }, 150);
+                        if (voiceStopping) {
+                            voiceStopping = false;
+                            voiceSessionActive = false;
+                            pendingVoiceText = "";
+                            emitVoice("{\"state\":\"idle\"}");
                             return;
                         }
+                        if (error == SpeechRecognizer.ERROR_NO_MATCH || error == SpeechRecognizer.ERROR_SPEECH_TIMEOUT) {
+                            // Silence or no match: keep the session alive and keep listening after a short gap.
+                            scheduleVoiceRestart();
+                            return;
+                        }
+                        voiceSessionActive = false;
+                        voiceSessionSeq++;
+                        pendingVoiceText = "";
                         String msg;
                         switch (error) {
                             case SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS: msg = "Microphone permission is needed for voice input."; break;
@@ -315,62 +385,86 @@ public class MainActivity extends Activity {
                         } catch (Exception ignored) { }
                     }
                     @Override public void onResults(Bundle results) {
-                        voiceStopping = false;
+                        voiceStarting = false;
+                        voiceHandler.removeCallbacks(voiceStartTimeout);
+                        if (voiceStopping) {
+                            voiceStopping = false;
+                            voiceSessionActive = false;
+                            pendingVoiceText = "";
+                            emitVoice("{\"state\":\"idle\"}");
+                            return;
+                        }
                         ArrayList<String> list = results == null ? null : results.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);
-                        String text = list != null && !list.isEmpty() && list.get(0) != null ? list.get(0) : "";
+                        String text = list != null && !list.isEmpty() && list.get(0) != null ? list.get(0).trim() : "";
+                        appendCommittedVoice(text);
                         try {
                             JSONObject o = new JSONObject();
                             o.put("state", "final");
-                            o.put("text", text);
+                            o.put("text", pendingVoiceText);
                             emitVoice(o.toString());
                         } catch (Exception ignored) { }
-                        // Auto-restart listening for continuous dictation
-                        if (!voiceStopping && speech != null) {
-                            voiceHandler.postDelayed(() -> {
-                                if (!voiceStopping && speech != null) {
-                                    Intent i = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH);
-                                    i.putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
-                                    i.putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true);
-                                    i.putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1);
-                                    i.putExtra(RecognizerIntent.EXTRA_CALLING_PACKAGE, getPackageName());
-                                    i.putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 5000);
-                                    i.putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, 5000);
-                                    try { speech.startListening(i); } catch (RuntimeException ignored) { }
-                                }
-                            }, 150);
-                        }
+                        // Continuous dictation: restart listening for the next phrase.
+                        scheduleVoiceRestart();
                     }
                     @Override public void onPartialResults(Bundle partialResults) {
+                        if (voiceStopping) return;
                         ArrayList<String> list = partialResults == null ? null : partialResults.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);
                         if (list == null || list.isEmpty()) return;
+                        String partial = list.get(0) == null ? "" : list.get(0).trim();
                         try {
                             JSONObject o = new JSONObject();
                             o.put("state", "partial");
-                            o.put("text", list.get(0) == null ? "" : list.get(0));
+                            o.put("text", joinVoice(pendingVoiceText, partial));
                             emitVoice(o.toString());
                         } catch (Exception ignored) { }
                     }
                     @Override public void onEvent(int eventType, Bundle params) { }
                 });
             }
+            pendingVoiceText = "";
             voiceStopping = false;
-            Intent i = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH);
-            i.putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
-            i.putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true);
-            i.putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1);
-            i.putExtra(RecognizerIntent.EXTRA_CALLING_PACKAGE, getPackageName());
-            i.putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 5000);
-            i.putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, 5000);
+            voiceStarting = true;
+            voiceSessionActive = true;
+            voiceSessionSeq++;
             emitVoice("{\"state\":\"starting\"}");
-            speech.startListening(i);
+            voiceHandler.removeCallbacks(voiceStartTimeout);
+            voiceHandler.postDelayed(voiceStartTimeout, 6000L);
+            speech.startListening(voiceIntent());
         } catch (RuntimeException e) {
+            voiceStarting = false;
+            voiceSessionActive = false;
+            voiceHandler.removeCallbacks(voiceStartTimeout);
             emitVoice("{\"state\":\"error\",\"error\":" + jsonString("Could not start voice input: " + errorText(e)) + "}");
         }
     }
 
     private void requestVoiceStop() {
         voiceStopping = true;
+        voiceStarting = false;
+        voiceSessionActive = false;
+        voiceSessionSeq++;
+        pendingVoiceText = "";
+        voiceHandler.removeCallbacks(voiceStartTimeout);
         try { if (speech != null) speech.stopListening(); } catch (RuntimeException ignored) { }
+    }
+
+    /** Ends any voice session (e.g. when the Activity goes to the background) so dictation never restarts unseen. */
+    private void stopVoiceForPause() {
+        if (!voiceSessionActive && !voiceStarting) return;
+        voiceStopping = true;
+        voiceStarting = false;
+        voiceSessionActive = false;
+        voiceSessionSeq++;
+        pendingVoiceText = "";
+        voiceHandler.removeCallbacks(voiceStartTimeout);
+        try { if (speech != null) speech.cancel(); } catch (RuntimeException ignored) { }
+        emitVoice("{\"state\":\"idle\"}");
+    }
+
+    @Override
+    protected void onPause() {
+        stopVoiceForPause();
+        super.onPause();
     }
 
     // ---- attachments (ACTION_OPEN_DOCUMENT; images downscaled to <=1600 px JPEG) ----
@@ -1378,7 +1472,8 @@ public class MainActivity extends Activity {
             try {
                 JSONObject o = new JSONObject(json);
                 JSONArray atts = o.optJSONArray("attachments");
-                chat.send(o.optString("id", ""), o.optString("text", ""), o.optString("script", ""), atts, o.optString("chatId", ""));
+                String script = o.has("script") && !o.isNull("script") ? o.optString("script", "") : null;
+                chat.send(o.optString("id", ""), o.optString("text", ""), script, atts, o.optString("chatId", ""));
                 return "{\"ok\":true}";
             } catch (Exception e) {
                 return "{\"ok\":false,\"error\":" + jsonString(errorText(e)) + "}";
@@ -1399,7 +1494,7 @@ public class MainActivity extends Activity {
                 String fileName = storage.saveChatThumb(chatId, thumb);
                 thumb.recycle();
                 if (fileName == null) return "{\"ok\":false,\"error\":\"could not save thumbnail\"}";
-                // Update the chat entry with the thumbnail filename
+                chat.setChatThumb(chatId, fileName);
                 JSONObject r = new JSONObject();
                 r.put("ok", true);
                 r.put("thumb", fileName);
@@ -1508,10 +1603,18 @@ public class MainActivity extends Activity {
         public void renderBegin(String jobId, String format) {
             final String job = jobId == null ? "" : jobId;
             final String fmt = format == null ? "" : format;
+            renderBgJob = job;
             runOnUiThread(() -> {
                 boolean enabled = storage != null && storage.prefs().getBoolean("backgroundRender", false);
                 if (!enabled) return;
-                withNotifyPermission(() -> BobRenderService.start(MainActivity.this, job, fmt));
+                withNotifyPermission(() -> {
+                    // Only start the foreground service if this export is still running and notifications are allowed;
+                    // otherwise the in-app UI progress is used and no invisible/stale service is left behind.
+                    if (storage == null || !storage.prefs().getBoolean("backgroundRender", false)) return;
+                    if (!job.equals(renderBgJob)) return;
+                    if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) return;
+                    BobRenderService.start(MainActivity.this, job, fmt);
+                });
             });
         }
 
@@ -1522,6 +1625,7 @@ public class MainActivity extends Activity {
 
         @JavascriptInterface
         public void renderFinish(String json) {
+            renderBgJob = "";
             if (BobRenderService.isRunning()) BobRenderService.finish(MainActivity.this, json);
         }
 
@@ -1954,6 +2058,9 @@ public class MainActivity extends Activity {
             sAddress = null;
         }
         if (bridge != null) bridge.cleanup();
+        voiceSessionActive = false;
+        voiceSessionSeq++;
+        voiceHandler.removeCallbacks(voiceStartTimeout);
         if (speech != null) {
             try { speech.destroy(); } catch (RuntimeException ignored) { }
             speech = null;

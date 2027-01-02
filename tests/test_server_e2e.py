@@ -96,8 +96,32 @@ def run_tests(base_url: str, key: str) -> None:
     assert b'id="set-askwarn" checked' in sw
     # Storage card + first-launch modal
     assert b'id="storage-label"' in raw and b'id="storage-change"' in raw and b'id="storage-modal"' in raw
-    assert b"Where should Bob store your files?" in raw and b"App storage (Recommended)" in raw and b"Choose folder (Internal / SD card)" in raw
+    assert b"Where should Bob store your files?" in raw and b"App storage (Recommended)" in raw and b"Choose custom folder" in raw
+    assert b"SD card" not in raw and b"sd card" not in raw
     assert b"API keys stay private in internal app storage for security." in raw
+    # Storage modal: opaque full-screen backdrop, compact content-sized card, shown only when open
+    assert b".modal-backdrop.top {" in raw and b"background: #0d0f12" in raw and b"z-index: 9999" in raw
+    assert b".modal-backdrop.top.open { display: flex; }" in raw and b"#storage-modal .modal { width: 100%; max-width: 360px; height: auto;" in raw
+    # Provider panel overlays the chat pane with a translucent dark scrim; composer sits underneath and is not clipped
+    assert b"rgba(13, 15, 18, 0.78)" in raw and b"#chat-config.open { display: flex; }" in raw
+    assert b"cfg.hidden = !chatConfigOpen" in raw and b'id="chat-config" hidden' in raw
+    assert b".chat-setup > * { flex: none; }" in raw and b"max-height: 100%; overflow-y: auto" in raw
+    # Header: symmetric 36px tabs/gear/status pill
+    assert raw.count(b"height: 36px") >= 3
+    # Chat features: markdown, top warnings/errors in tool strips, thumbnails, voice dictation
+    assert b"function mdFormat" in raw and b"mdEscapeHtml" in raw and b"<strong>$1</strong>" in raw and b"<ul>" in raw
+    assert b"splitToolDetail" in raw and b"warnbox" in raw
+    assert b"loadChatThumb" in raw and b"saveChatThumb" in raw
+    assert b"voiceTranscript" in raw and b"voiceAccept" in raw
+    assert b"isNewChat" in raw and b"if (!isNewChat) payload.script = editor.value;" in raw
+    # Per-chat History switching: rows open saved chats, outgoing state is saved, Editor/3D/model restore or reset.
+    assert b"row.onclick = () => openChatFromHistory(c.id)" in raw and b"e.stopPropagation()" in raw
+    assert b"appModel: appModel || chatCfg.appModel" in raw and b"chatApplyModelName" in raw
+    assert b"editor.value = typeof c.script === 'string' ? c.script : ''" in raw
+    assert b"setViewerPreview(thumbUrl" in raw and b"appModel: appModel || chatCfg.appModel || ''" in raw
+    assert b"editor.value = ''; selectedPart = null; renderGutter(); updateCaret();" in raw
+    # Default Gemini model is gemini-helium across provider setup and config defaults.
+    assert b"gemini-helium" in raw and b"gemini-2.5-flash" not in raw
     # Gemini-style composer, history drawer, model picker
     assert b'class="composer-pill"' in raw and b'id="chat-plus"' in raw and b'id="chat-mic"' in raw and b'id="chat-input"' in raw
     assert b'id="chat-history"' in raw and b'id="history-drawer"' in raw and b'id="hist-list"' in raw
@@ -118,6 +142,10 @@ def run_tests(base_url: str, key: str) -> None:
     assert b"<noscript>" in raw and b"JavaScript is required to view this 3D model. Open this file in a browser like Chrome, Brave, or Firefox." in raw
     assert b'id="vtip"' in raw and b'data-tip="Fit the whole model in view"' in raw and b'data-tip="Switch camera view / projection"' in raw
     assert b'data-tip="Toggle wireframe overlay"' in raw and b'data-tip="Inspect or hide individual parts"' in raw
+    # Empty scripts / no model: viewer renders an empty scene instead of keeping the previous chat's model.
+    assert b"if (r.status === 404)" in raw and b"new ArrayBuffer(0)" in raw and b"shot.clearedId" in raw
+    # Clearing a chat without a render also clears the preview caption (no stale note).
+    assert b"shot.cleared = true" in raw and b"shot.cleared = false" in raw and b"Render the model to see a path traced picture." in raw
     st, _, raw = http_req(f"{base_url}/script?k={key}")
     assert st == 200 and b"box(" in raw
     print("[PASS] HTML editor, bob-live.html 3D viewer, and /script endpoint")
@@ -429,7 +457,9 @@ def run_tests(base_url: str, key: str) -> None:
     a = text.index('id="saved">') + len('id="saved">')
     saved = json.loads(text[a:text.index("</script>", a)])
     assert saved["state"]["name"] == "Rocket 9", saved["state"].get("name")
-    assert "base = String(name || 'Bob').replace(/\\.(pipe|glb)$/i, '')" in text
+    # Save uses a sanitized model name (extension stripped, filesystem-unsafe characters removed)
+    assert "String(name || 'Bob').replace(/\\.(pipe|glb)$/i, '')" in text
+    assert "replace(/[\\\\/:*?\"<>|]+/g, ' ')" in text
     assert "l.download = base + '.glb'" in text
     assert '<noscript><div id="noscript">JavaScript is required to view this 3D model. Open this file in a browser like Chrome, Brave, or Firefox.</div></noscript>' in text
     # ask.name overrides the setting; & is escaped in the <title>

@@ -391,7 +391,8 @@ function material(m = {}) {
 }
 // The scene: nodes with world matrices, and batches of instances that share a mesh.
 function build(buf, hints) {
-  const g = readGLB(buf), prims = Object.create(null), s = {g, nodes: [], batches: [], lights: [], parts: [], hints, clips: [], bytes: buf.byteLength};
+  const g = buf && buf.byteLength >= 20 ? readGLB(buf) : {nodes: [], meshes: [], materials: [], accessors: [], bufferViews: [], scenes: [], animations: [], skins: [], extensions: {}};
+  const prims = Object.create(null), s = {g, nodes: [], batches: [], lights: [], parts: [], hints, clips: [], bytes: buf ? buf.byteLength : 0};
   const prim = (mi, pi) => prims[mi + '_' + pi] ||= (() => {
     const p = g.meshes[mi].primitives[pi], pos = g.read(p.attributes.POSITION);
     let idx = p.indices === undefined ? Uint32Array.from({length: pos.length / 3}, (_, i) => i) : g.read(p.indices);
@@ -1018,7 +1019,10 @@ function show(buf, rev, posed) {
 async function fetchModel(rev) {
   if (loading) loading.abort(); const c = loading = new AbortController();
   try {
-    const r = await fetch(url('model.glb?rev=' + rev), {signal: c.signal, cache: 'no-store'}); if (!r.ok) throw new Error('the model could not be loaded (' + r.status + ')');
+    const r = await fetch(url('model.glb?rev=' + rev), {signal: c.signal, cache: 'no-store'});
+    // No model yet (empty script / new chat): show an empty scene instead of leaving the previous chat's model up.
+    if (r.status === 404) { if (!c.signal.aborted) show(new ArrayBuffer(0), rev); return; }
+    if (!r.ok) throw new Error('the model could not be loaded (' + r.status + ')');
     const b = await r.arrayBuffer(); if (c.signal.aborted) return; show(b, rev);
   } catch (e) { if (e.name !== 'AbortError') { console.error(e); $('hello').hidden = false; $('hello').textContent = 'The model could not be shown: ' + e.message; } }
 }
@@ -1036,6 +1040,7 @@ function shot() {
   $('again').disabled = $('fine').disabled = busy; $('pic').className = busy ? 'busy' : '';
   bar.hidden = !busy;
   if (busy) {
+    shot.cleared = false;
     shot.t ||= performance.now();
     const pct = Math.max(0, Math.min(100, r.pct || 0));
     bar.firstElementChild.style.width = pct + '%';
@@ -1043,12 +1048,13 @@ function shot() {
     return;
   }
   shot.t = 0;
-  if (externalShot) { // a picture rendered by the chat agent (kept until a new Render starts)
+  if (externalShot) { // a picture rendered by the chat agent or the chat's saved thumbnail
     if (img.getAttribute('src') !== externalShot.url) img.src = externalShot.url;
     img.hidden = false; $('pic').className = '';
     note.textContent = externalShot.note || 'Rendered by chat';
     return;
   }
+  if (shot.cleared || (shot.clearedId != null && r.id === shot.clearedId)) { note.textContent = 'Render the model to see a path traced picture.'; return; }
   if (r.status === 'error') { note.textContent = r.text || r.error || 'The render failed.'; return; }
   if (!r.n) return;
   if (shot.n !== r.n) { shot.n = r.n; img.src = saved ? saved.picture : url('render.png?n=' + r.n); img.hidden = false; }
@@ -1063,9 +1069,21 @@ addEventListener('message', e => {
   } else if (d.bob === 'view') {
     // The shell's Viewer tab always opens on the model; selections (Parts/Wire/Frame/Camera) stay as they are.
     if (!$('shot').hidden) panel('shot', 'render', false);
-  } else if (d.bob === 'preview' && d.url) {
-    // Chat-agent render: update the Render pane content without forcing it open on tab switches.
-    externalShot = {url: d.url, note: d.note || 'Rendered by chat'};
+  } else if (d.bob === 'preview') {
+    // Chat-agent render or the chat's saved thumbnail: update the Render pane without forcing it open.
+    if (d.url) {
+      externalShot = {url: d.url, note: d.note || 'Rendered by chat'};
+      shot.cleared = false;
+      shot.clearedId = null;
+    } else {
+      // Switched to a chat without a render: clear the picture and its caption.
+      externalShot = null;
+      shot.cleared = true;
+      shot.clearedId = state && state.render && state.render.id != null ? state.render.id : null;
+      shot.n = 0;
+      const img = $('pic').firstElementChild; if (img) { img.hidden = true; img.removeAttribute('src'); }
+      $('note').textContent = 'Render the model to see a path traced picture.';
+    }
     $('again').disabled = $('fine').disabled = false;
     shot();
     draw();
@@ -1077,6 +1095,8 @@ addEventListener('message', e => {
 });
 async function render(fine) {
   externalShot = null;
+  shot.cleared = false;
+  shot.clearedId = null;
   if (saved) { if (innerWidth <= 720) panel('parts', 'bparts', false); panel('shot', 'render', true); return; }
   if (innerWidth <= 720) panel('parts', 'bparts', false); panel('shot', 'render', true); if (state.render && state.render.status === 'busy') return;
   // Freeze and capture exactly what the screen shows at this instant: pause playback, stop pose fetches,
@@ -1111,7 +1131,7 @@ function update(s) {
 // ---- a page saved with --page: the model is in the file and nothing is loaded
 const saved = $('saved') && JSON.parse($('saved').textContent);
 async function openSaved() {
-  const name = saved.state.name, base = String(name || 'Bob').replace(/\.(pipe|glb)$/i, ''), a = document.createElement('a'); a.href = 'https://github.com/bndrwe/bob'; a.target = '_blank'; a.rel = 'noopener'; a.textContent = 'Bob';
+  const name = saved.state.name, clean = String(name || 'Bob').replace(/\.(pipe|glb)$/i, '').replace(/[\\/:*?"<>|]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 60), base = clean || 'model', a = document.createElement('a'); a.href = 'https://github.com/bndrwe/bob'; a.target = '_blank'; a.rel = 'noopener'; a.textContent = 'Bob';
   document.querySelector('header b').replaceChildren(a); $('status').hidden = $('again').hidden = $('fine').hidden = true;
   $('render').title = 'Show the path traced picture (R)'; $('render').textContent = document.querySelector('#shot h2').textContent = 'Picture'; $('render').disabled = $('render').hidden = !saved.picture;
   $('hello').textContent = gl ? 'Opening the model' : 'This browser has no WebGL2, which the 3D view needs.' + (saved.picture ? ' The picture shows the model.' : ' Save still works.'); update({...saved.state, rev: 0}); if (!gl && saved.picture) render();

@@ -222,6 +222,9 @@ def compile_for_android(
             f"--sysroot={sysroot}",
             "-Awarnings",
             "-Clink-arg=-Wl,-z,max-page-size=16384",
+            # Size-only link passes: drop unreachable sections and fold provably identical code (safe ICF).
+            "-Clink-arg=-Wl,--gc-sections",
+            "-Clink-arg=-Wl,--icf=safe",
         ]
 
         env = dict(os.environ)

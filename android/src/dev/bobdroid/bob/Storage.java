@@ -16,8 +16,6 @@ import android.net.Uri;
 import android.os.Environment;
 import android.provider.DocumentsContract;
 import android.provider.MediaStore;
-import android.util.Base64;;
-import android.provider.MediaStore;
 import android.util.Base64;
 
 import org.json.JSONArray;
@@ -39,6 +37,7 @@ final class Storage {
     static final String INTERNAL_CHATS = "chats.json";
     static final String INTERNAL_PIPE = "scene.pipe";
     static final String THUMB_DIR = "chat_thumbs/";
+    static final String THUMB_DIR_NAME = "chat_thumbs";
     private static final String DOWNLOAD_REL = Environment.DIRECTORY_DOWNLOADS + "/Bob3D/";
 
     private final Context ctx;
@@ -273,6 +272,46 @@ final class Storage {
                 os.flush();
             } catch (Exception e) {
                 // Some providers only accept "wt" right after create.
+                try (OutputStream os = cr.openOutputStream(doc, "wt")) {
+                    if (os == null) throw e;
+                    os.write(data);
+                    os.flush();
+                }
+            }
+        }
+        return doc;
+    }
+
+    /** Writes a document into a sub-directory of the chosen tree (e.g. chat_thumbs/); returns the resulting Uri. */
+    private Uri writeSafIn(Uri tree, String parentId, String name, String mime, byte[] data, boolean replace) throws IOException {
+        if (tree == null) throw new IOException("No folder selected");
+        ContentResolver cr = ctx.getContentResolver();
+        Uri parentDoc = DocumentsContract.buildDocumentUriUsingTree(tree, parentId);
+        Uri doc = null;
+        String id = findChild(tree, parentId, name);
+        if (id != null) {
+            Uri existing = DocumentsContract.buildDocumentUriUsingTree(tree, id);
+            if (replace) {
+                try (OutputStream os = cr.openOutputStream(existing, "wt")) {
+                    if (os == null) throw new IOException("could not open " + name);
+                    os.write(data);
+                    os.flush();
+                }
+                doc = existing;
+            } else {
+                String uniq = uniqueName(tree, parentId, name);
+                doc = DocumentsContract.createDocument(cr, parentDoc, mime, uniq);
+            }
+        } else {
+            doc = DocumentsContract.createDocument(cr, parentDoc, mime, name);
+        }
+        if (doc == null) throw new IOException("could not create " + name + " in the chosen folder");
+        if (id == null || !replace) {
+            try (OutputStream os = cr.openOutputStream(doc, "w")) {
+                if (os == null) throw new IOException("could not open " + name);
+                os.write(data);
+                os.flush();
+            } catch (Exception e) {
                 try (OutputStream os = cr.openOutputStream(doc, "wt")) {
                     if (os == null) throw e;
                     os.write(data);
@@ -593,7 +632,32 @@ final class Storage {
         }
     }
 
-    /** Saves a chat thumbnail as JPEG. Returns the thumbnail filename (e.g., "chat_123.jpg") or null on failure. */
+    /** Finds a child directory by display name under parentId (SAF). */
+    private String findSafDir(Uri tree, String parentId, String name) {
+        if (parentId == null) return null;
+        Uri children = DocumentsContract.buildChildDocumentsUriUsingTree(tree, parentId);
+        String[] cols = {DocumentsContract.Document.COLUMN_DOCUMENT_ID, DocumentsContract.Document.COLUMN_DISPLAY_NAME, DocumentsContract.Document.COLUMN_MIME_TYPE};
+        try (Cursor c = ctx.getContentResolver().query(children, cols, null, null, null)) {
+            while (c != null && c.moveToNext()) {
+                if (name.equals(c.getString(1)) && DocumentsContract.Document.MIME_TYPE_DIR.equals(c.getString(2))) return c.getString(0);
+            }
+        } catch (Exception ignored) { }
+        return null;
+    }
+
+    /** Finds or creates the chat_thumbs directory inside the chosen SAF tree and returns its document id. */
+    private String ensureSafDir(Uri tree, String rootId, String name) throws IOException {
+        String id = findSafDir(tree, rootId, name);
+        if (id != null) return id;
+        Uri rootDoc = DocumentsContract.buildDocumentUriUsingTree(tree, rootId);
+        Uri dir = DocumentsContract.createDocument(ctx.getContentResolver(), rootDoc, DocumentsContract.Document.MIME_TYPE_DIR, name);
+        if (dir == null) throw new IOException("could not create folder " + name);
+        String created = DocumentsContract.getDocumentId(dir);
+        if (created == null || created.isEmpty()) throw new IOException("could not resolve folder " + name);
+        return created;
+    }
+
+    /** Saves a chat thumbnail as JPEG (chat_thumbs/ in app storage or the chosen SAF folder). Returns the filename or null. */
     String saveChatThumb(String chatId, Bitmap bitmap) {
         if (bitmap == null) return null;
         String fileName = "chat_" + chatId + ".jpg";
@@ -602,9 +666,12 @@ final class Storage {
             bitmap.compress(Bitmap.CompressFormat.JPEG, 75, baos);
             byte[] data = baos.toByteArray();
             if ("saf".equals(mode()) && safAvailable()) {
-                writeSaf(THUMB_DIR + fileName, "image/jpeg", data, true);
+                Uri tree = treeUri();
+                String dirId = ensureSafDir(tree, rootDocId(tree), THUMB_DIR_NAME);
+                writeSafIn(tree, dirId, fileName, "image/jpeg", data, true);
             } else {
                 File dir = new File(ctx.getFilesDir(), THUMB_DIR);
+                //noinspection ResultOfMethodCallIgnored
                 dir.mkdirs();
                 File f = new File(dir, fileName);
                 try (FileOutputStream out = new FileOutputStream(f)) {
@@ -623,8 +690,8 @@ final class Storage {
         try {
             if ("saf".equals(mode()) && safAvailable()) {
                 Uri tree = treeUri();
-                String rootId = rootDocId(tree);
-                String id = findChild(tree, rootId, THUMB_DIR + fileName);
+                String dirId = findSafDir(tree, rootDocId(tree), THUMB_DIR_NAME);
+                String id = dirId == null ? null : findChild(tree, dirId, fileName);
                 if (id != null) {
                     Uri doc = DocumentsContract.buildDocumentUriUsingTree(tree, id);
                     try (InputStream in = ctx.getContentResolver().openInputStream(doc)) {
@@ -649,12 +716,13 @@ final class Storage {
         try {
             if ("saf".equals(mode()) && safAvailable()) {
                 Uri tree = treeUri();
-                String rootId = rootDocId(tree);
-                String id = findChild(tree, rootId, THUMB_DIR + fileName);
+                String dirId = findSafDir(tree, rootDocId(tree), THUMB_DIR_NAME);
+                String id = dirId == null ? null : findChild(tree, dirId, fileName);
                 if (id != null) {
                     DocumentsContract.deleteDocument(ctx.getContentResolver(), DocumentsContract.buildDocumentUriUsingTree(tree, id));
                 }
             } else {
+                //noinspection ResultOfMethodCallIgnored
                 new File(ctx.getFilesDir(), THUMB_DIR + fileName).delete();
             }
         } catch (Exception ignored) { }
